@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {LitterField,loadLitterTextures,groundTexture} from './litter.js?v=litter-1';
+import {LitterField,loadLitterTextures,groundTexture} from './litter.js?v=litter-2';
 import {boundedCount,TYPES} from './litter-data.js';
-import {readSettings,writeSettings} from './settings.js?v=litter-1';
-import {ViewControls} from './view-controls.js?v=litter-1';
+import {readSettings,writeSettings} from './settings.js?v=litter-2';
+import {ViewControls} from './view-controls.js?v=litter-2';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const $=id=>document.getElementById(id),prefs=readSettings();
 const state={ready:false,supported:false,starting:false,session:null,reference:null,hitSource:null,candidate:null,placed:false,tracking:false,anchor:null,anchorPending:false,anchorBusy:false,epoch:0};

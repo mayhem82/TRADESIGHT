@@ -3,13 +3,14 @@ import {makeItems,random} from './litter-data.js';
 let materials,grass,shadowMap;
 export const groundTexture=()=>grass;
 export async function loadLitterTextures(renderer){
- const loader=new T.TextureLoader(),[atlas,ground]=await Promise.all([loader.loadAsync(new URL('./assets/litter-materials.png',import.meta.url).href),loader.loadAsync(new URL('./assets/field-ground.png',import.meta.url).href)]);
+ const loader=new T.TextureLoader(),[atlas,ground]=await Promise.all([loader.loadAsync(new URL('./assets/soiled-materials-v2.png',import.meta.url).href),loader.loadAsync(new URL('./assets/field-ground.png',import.meta.url).href)]);
  atlas.colorSpace=ground.colorSpace=T.SRGBColorSpace;atlas.anisotropy=ground.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  grass=ground;grass.wrapS=grass.wrapT=T.RepeatWrapping;
  const swatch=i=>{const t=atlas.clone();t.repeat.set(.248,.496);t.offset.set((i%4)/4+.001,i<4?.502:.002);t.needsUpdate=true;return t;};
  const standard=(i,o={})=>{const map=swatch(i);return new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.00022,roughness:.75,...o});};
  materials={red:standard(0,{metalness:.55,roughness:.38}),blue:standard(1,{metalness:.5,roughness:.43}),foil:standard(2,{metalness:.68,roughness:.38,side:T.DoubleSide}),paper:standard(3,{side:T.DoubleSide}),liner:standard(4,{roughness:1,side:T.DoubleSide}),outer:standard(5,{roughness:.92,side:T.DoubleSide}),metal:standard(6,{metalness:.88,roughness:.32}),packet:standard(7,{metalness:.15,roughness:.53,side:T.DoubleSide}),dark:new T.MeshStandardMaterial({color:0x222724,roughness:.9}),cap:new T.MeshStandardMaterial({color:0x6d9bad,roughness:.65}),elastic:new T.MeshStandardMaterial({color:0xd3ceae,roughness:1}),ruler:new T.MeshBasicMaterial({color:0xf4d482})};
  for(const [i,color]of [0xd6e6df,0x438a46,0x98602b].entries())materials['glass'+i]=new T.MeshPhysicalMaterial({color,metalness:0,roughness:.13,transparent:true,opacity:[.14,.23,.27][i],depthWrite:false,side:T.FrontSide,clearcoat:1,clearcoatRoughness:.1});
+ materials.solidWaste=new T.MeshPhysicalMaterial({color:0x835529,vertexColors:true,roughness:.78,clearcoat:.08,clearcoatRoughness:.7});
  // Alpha glass works over the camera feed: screen-space transmission alone cannot
  // refract an Android WebXR camera image, which is composited outside Three.js.
  const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d'),g=ctx.createRadialGradient(32,32,4,32,32,31);g.addColorStop(0,'rgba(0,0,0,.28)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);shadowMap=new T.CanvasTexture(c);
@@ -65,7 +66,7 @@ function nappy(item){
   const flap=sheet(w,l,20,14,(u,v)=>{const x=(u-.5)*w*.89,z=(v-.5)*l*.83;return[x,h*(.78+.2*Math.sin(u*Math.PI)*Math.sin(v*Math.PI))+.002*Math.sin(v*38+phase),z];});mesh(g,flap,'liner');
   for(const z of [-l*.36,l*.36]){const belt=mesh(g,new T.BoxGeometry(w*.76,.0015,.017),'paper',0,h*.96,z);belt.rotation.z=.035;}
   for(const side of [-1,1]){const points=[];for(let j=0;j<=30;j++){const a=j/30*Math.PI;points.push(new T.Vector3(side*w*.39,Math.sin(a)*h*.41+h*.40,Math.cos(a)*l*.42));}mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),30,.0018,4,false),'elastic');}
-  return g;
+  solidWaste(g,item,true);return g;
  }
  const cloth=(u,v,inner=false)=>{
   const hourglass=folded?.84+.16*Math.cos((v-.5)*Math.PI):.57+.43*Math.abs(v-.5)*2;
@@ -91,7 +92,20 @@ function nappy(item){
   const points=[];for(let i=0;i<=20;i++){const p=cloth(i/20,end);p[1]+=.002;points.push(new T.Vector3(...p));}
   mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),20,.002,4,false),'outer');
  }
- return g;
+ solidWaste(g,item,false);return g;
+}
+function solidWaste(group,item,folded){
+ const rng=random(item.key+812),h=item.dimensions.height;
+ // Solid contents have actual relief and volume, separately from the liquid stains.
+ const points=[];for(let i=0;i<=7;i++){const t=i/7;points.push(new T.Vector3(Math.sin(t*5+item.variant*4)*.009,h*(folded?.84:.68)+Math.sin(t*Math.PI)*.004,(t-.5)*(folded?.065:.09)));}
+ const geo=new T.TubeGeometry(new T.CatmullRomCurve3(points),28,folded?.011:.014,10,false),p=geo.attributes.position,n=geo.attributes.normal,colors=[];
+ for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),k=Math.sin(z*330+x*270)*.0009+Math.sin(z*135)*.0014;p.setXYZ(i,x+n.getX(i)*k,y+n.getY(i)*k,z+n.getZ(i)*k);const shade=.68+rng()*.32;colors.push(shade,shade*.91,shade*.79);}
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();mesh(group,geo,'solidWaste');
+ for(const [i,point]of [points[0],points.at(-1)].entries()){
+  const cap=new T.SphereGeometry(folded?.011:.014,10,7),a=cap.attributes.position,cs=[];for(let j=0;j<a.count;j++){const shade=.72+rng()*.28;cs.push(shade,shade*.91,shade*.79);}cap.setAttribute('color',new T.Float32BufferAttribute(cs,3));const m=mesh(group,cap,'solidWaste',point.x,point.y,point.z);m.scale.set(1,.75,.8);
+ }
+ const lump=new T.SphereGeometry(.011,10,7),cs=[];for(let i=0;i<lump.attributes.position.count;i++){const shade=.7+rng()*.25;cs.push(shade,shade*.91,shade*.79);}lump.setAttribute('color',new T.Float32BufferAttribute(cs,3));const m=mesh(group,lump,'solidWaste',points[3].x+.014,h*(folded?.84:.68),.012);m.scale.set(.9,.75,1.25);
+ item.hasSolidWaste=true;
 }
 function bakeParts(group){
  group.updateMatrixWorld(true);const parts=[];
@@ -104,9 +118,9 @@ function normalizeEnvelope(parts,target){
  const scale=new T.Matrix4().makeScale(target.width/s.x,target.height/s.y,target.length/s.z);matrix.premultiply(scale);for(const p of parts)p.geometry.applyMatrix4(matrix);
 }
 function merge(geometries){
- let count=0;for(const g of geometries)count+=g.attributes.position.count;const p=new Float32Array(count*3),n=new Float32Array(count*3),uv=new Float32Array(count*2);let at=0;
- for(const g of geometries){const c=g.attributes.position.count;p.set(g.attributes.position.array,at*3);n.set(g.attributes.normal.array,at*3);if(g.attributes.uv)uv.set(g.attributes.uv.array,at*2);at+=c;g.dispose();}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(n,3));g.setAttribute('uv',new T.BufferAttribute(uv,2));g.computeBoundingSphere();return g;
+ let count=0;for(const g of geometries)count+=g.attributes.position.count;const p=new Float32Array(count*3),n=new Float32Array(count*3),uv=new Float32Array(count*2),colors=new Float32Array(count*3).fill(1);let at=0;
+ for(const g of geometries){const c=g.attributes.position.count;p.set(g.attributes.position.array,at*3);n.set(g.attributes.normal.array,at*3);if(g.attributes.uv)uv.set(g.attributes.uv.array,at*2);if(g.attributes.color)colors.set(g.attributes.color.array,at*3);at+=c;g.dispose();}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('normal',new T.BufferAttribute(n,3));g.setAttribute('uv',new T.BufferAttribute(uv,2));g.setAttribute('color',new T.BufferAttribute(colors,3));g.computeBoundingSphere();return g;
 }
 export class LitterField{
  constructor({count,seed,type,spread}){
