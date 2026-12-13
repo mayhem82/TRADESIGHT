@@ -1,8 +1,9 @@
 import * as T from 'three';
-import {SolarDemon} from './demon.js?v=sun-1';
-import {CameraReader} from './camera-reader.js?v=sun-1';
-import {SunMarker,clamp} from './marker.js?v=sun-1';
-import {readSettings,saveSettings,DEFAULTS} from './settings.js?v=sun-1';
+import {SolarDemon} from './demon.js?v=sun-2';
+import {CameraReader} from './camera-reader.js?v=sun-2';
+import {SunMarker,clamp} from './marker.js?v=sun-2';
+import {readSettings,saveSettings,DEFAULTS} from './settings.js?v=sun-2';
+import {loadPreviewTexture,checkARSupport} from './preview-loading.js?v=sun-2';
 const $=id=>document.getElementById(id),settings=readSettings(),marker=new SunMarker(),DISTANCE=100;
 const state={ready:false,supported:false,starting:false,session:null,reference:null,tracking:false,selected:false,selecting:false,automatic:false,epoch:0};
 let renderer,scene,camera,demon,reader=null,lastPose=null,lastImage=null,lastTime=null,lastRead=-Infinity,animation=0,playing=true,clean=false,revealed=false,ownsFullscreen=false,hideTimer=null;
@@ -121,7 +122,7 @@ function selectSun(){if(!state.session)return;state.selecting=true;$('panel').hi
 async function init(){
  renderer=new T.WebGLRenderer({alpha:true,antialias:true});renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');$('render').append(renderer.domElement);
  scene=new T.Scene();scene.add(new T.HemisphereLight(0xffd5bb,0x33101e,2.2));const light=new T.DirectionalLight(0xff6b3e,4);light.position.set(-2,4,5);scene.add(light);camera=new T.PerspectiveCamera(settings.fov,1,.01,10000);
- const loader=new T.TextureLoader(),[texture,skin]=await Promise.all([loader.loadAsync(new URL('./assets/solar-demon.png',import.meta.url).href),loader.loadAsync(new URL('./assets/tentacle-skin.png',import.meta.url).href)]);for(const t of [texture,skin]){t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}skin.wrapS=skin.wrapT=T.RepeatWrapping;skin.repeat.set(2,7);demon=new SolarDemon(texture,skin);scene.add(demon.root);
+ const loader=new T.TextureLoader(),options={onRetry:()=>{track('Retrying preview materials…');note('A material download was interrupted. Retrying automatically.');}},[texture,skin]=await Promise.all([loadPreviewTexture(loader,new URL('./assets/solar-demon.png',import.meta.url).href,options),loadPreviewTexture(loader,new URL('./assets/tentacle-skin.png',import.meta.url).href,options)]);for(const t of [texture,skin]){t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}skin.wrapS=skin.wrapT=T.RepeatWrapping;skin.repeat.set(2,7);demon=new SolarDemon(texture,skin);scene.add(demon.root);
  for(const id of ['size','reach','speed','colour','tint','reveal','threshold','fov','roll'])$(id).oninput=e=>{settings[id]=id==='colour'?e.target.value:Number(e.target.value);settingsUI();saveSettings(settings);};
  for(const b of document.querySelectorAll('[data-colour]'))b.onclick=()=>{settings.colour=b.dataset.colour;settingsUI();saveSettings(settings);};
  for(const b of document.querySelectorAll('[data-nudge]'))b.onclick=()=>{const [x,y]=b.dataset.nudge.split(',').map(Number);nudge.add(new T.Vector2(x,y).multiplyScalar(.002));nudge.clampScalar(-.1,.1);};$('centre').onclick=()=>nudge.set(0,0);
@@ -131,9 +132,10 @@ async function init(){
  renderer.domElement.addEventListener('pointerup',selectTap);$('app').addEventListener('beforexrselect',e=>e.preventDefault());document.addEventListener('fullscreenchange',()=>{if(ownsFullscreen&&document.fullscreenElement!==$('app')){ownsFullscreen=false;clean=false;$('panel').hidden=false;sync();resize();}});
  document.addEventListener('visibilitychange',()=>{lastTime=null;});window.addEventListener('resize',resize);window.addEventListener('pagehide',()=>{state.epoch++;state.session?.end().catch(()=>{});});
  for(const link of document.querySelectorAll('nav a'))link.onclick=async e=>{e.preventDefault();saveSettings(settings);try{await state.session?.end();}catch{}location.href=link.href;};
- renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();state.ready=false;state.session?.end();note('Graphics paused. Reload to restore the scene.');sync();});
- try{state.supported=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar');}catch{}
- state.ready=true;settingsUI();sync();resize();track('Animated preview · sample sun.');note('Start AR to align to the real sun. The tentacles stay in the sky when you look below it.');$('support').textContent=state.supported?'AR ready · sun direction + world tracking.':'Animated preview here. Live sky tracking needs compatible Android Chrome with WebXR.';renderer.setAnimationLoop(render);
+ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();state.ready=false;renderer.setAnimationLoop(null);state.session?.end();window.sunPreviewFailure?.('The 3D renderer paused. You can watch the animated video preview or retry.');sync();});
+ state.ready=true;settingsUI();sync();resize();track('Animated preview · sample sun.');note('Start AR to align to the real sun. The tentacles stay in the sky when you look below it.');$('support').textContent='Interactive preview is playing. Checking AR support…';renderer.setAnimationLoop(render);document.documentElement.dataset.previewReady='true';$('load-error').hidden=true;
  if(new URL(location.href).searchParams.has('test'))window.__SUN={state,settings,marker,renderer,scene,camera,demon,render,processXR,register,readMarker,get direction(){return direction.toArray();},get animation(){return animation;},get view(){return{clean,revealed};},get lastPose(){return lastPose;},predict};
+ // Preview rendering must not wait on AR capability probing.
+ state.supported=await checkARSupport(navigator.xr);$('support').textContent=state.supported?'AR ready · sun direction + world tracking.':'Interactive preview is playing. Live AR needs compatible Android Chrome with WebXR.';sync();
 }
-init().catch(e=>{note('Could not load Sun Demon: '+e.message);$('support').textContent='Reload to retry.';console.error(e);});
+init().catch(e=>{const message=e?.message||'The 3D preview could not start.';note('Could not load the interactive preview: '+message);$('support').textContent='Watch the animated preview or retry the interactive preview.';window.sunPreviewFailure?.(message);console.error(e);});
