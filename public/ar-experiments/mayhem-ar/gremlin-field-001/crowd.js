@@ -9,7 +9,7 @@ export function profile(seed,index){
 function hexPoints(){const p=[{x:0,z:0}];for(let ring=1;ring<15;ring++){const rows=[];for(let q=-ring;q<=ring;q++)for(let r=-ring;r<=ring;r++)if(Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))===ring)rows.push({x:q+r*.5,z:r*Math.sqrt(3)/2});rows.sort((a,b)=>Math.atan2(a.z,a.x)-Math.atan2(b.z,b.x));p.push(...rows);}return p;}
 const HEX=hexPoints();
 export class Crowd{
- constructor({count=10,seed=20261216,size=1,spread=1}={}){this.seed=seed;this.size=size;this.spread=spread;this.agents=[];this.time=0;this.steps=0;this.accumulator=0;this.radius=0;this.configure({count,size,spread});}
+ constructor({count=10,seed=20261216,size=1,spread=1}={}){this.seed=seed;this.size=size;this.spread=spread;this.agents=[];this.time=0;this.steps=0;this.accumulator=0;this.radius=0;this.travelX=0;this.travelZ=0;this.driveX=0;this.driveZ=0;this.setSteering(0,0);this.configure({count,size,spread});}
  get gap(){return .025*this.size;}
  clearAt(x,z,radius,ignore=-1){for(let i=0;i<this.agents.length;i++){if(i===ignore)continue;const a=this.agents[i],d=radius+a.radius+this.gap+.001*this.size;if((x-a.x)**2+(z-a.z)**2<d*d)return false;}return true;}
  positionFor(a){
@@ -28,7 +28,8 @@ export class Crowd{
   this.radius=Math.max(this.radius,.45*Math.sqrt(count)*size*spread,...this.agents.map(a=>Math.hypot(a.x,a.z)+a.radius+.08*size));
   if(relayout)this.resetPositions();else for(const a of this.agents)if(!a.timer)this.target(a);
  }
- resetPositions(){const agents=this.agents;this.agents=[];this.radius=.45*Math.sqrt(agents.length)*this.size*this.spread;for(const a of agents){a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;this.positionFor(a);a.vx=a.vz=0;a.timer=0;this.agents.push(a);this.radius=Math.max(this.radius,Math.hypot(a.x,a.z)+a.radius+.08*this.size);}for(const a of this.agents)this.target(a);this.accumulator=0;}
+ setSteering(x=0,z=0){const n=Math.max(1,Math.hypot(x,z));this.steerX=x/n;this.steerZ=z/n;}
+ resetPositions(){this.travelX=this.travelZ=this.driveX=this.driveZ=0;this.setSteering();const agents=this.agents;this.agents=[];this.radius=.45*Math.sqrt(agents.length)*this.size*this.spread;for(const a of agents){a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;this.positionFor(a);a.vx=a.vz=0;a.timer=0;this.agents.push(a);this.radius=Math.max(this.radius,Math.hypot(a.x,a.z)+a.radius+.08*this.size);}for(const a of this.agents)this.target(a);this.accumulator=0;}
  target(a){const angle=a.rng()*Math.PI*2,r=Math.sqrt(a.rng())*Math.max(0,this.radius-a.radius-.08*this.size);a.tx=Math.cos(angle)*r;a.tz=Math.sin(angle)*r;a.timer=.8+a.rng()*2.8;}
  sweep(a,x,z,dx,dz){
   let t=1,hit=null;const A=dx*dx+dz*dz;if(A<1e-18)return{x,z,hit:null};
@@ -47,6 +48,11 @@ export class Crowd{
   return this.sweep(a,first.x,first.z,ex-first.x,ez-first.z);
  }
  step(dt,speed){
+  const steerEase=Math.min(1,dt*6),maxDrive=.68*this.size*speed;
+  this.driveX+=(this.steerX*maxDrive-this.driveX)*steerEase;
+  this.driveZ+=(this.steerZ*maxDrive-this.driveZ)*steerEase;
+  const travelX=this.driveX*dt,travelZ=this.driveZ*dt;
+  this.travelX+=travelX;this.travelZ+=travelZ;
   const n=this.agents.length;this.time+=dt*speed;const start=this.steps++%n;
   for(let k=0;k<n;k++){
    const a=this.agents[(start+k)%n];a.timer-=dt*speed;if(a.timer<=0||Math.hypot(a.tx-a.x,a.tz-a.z)<.10*this.size)this.target(a);
@@ -54,9 +60,9 @@ export class Crowd{
    for(const b of this.agents){if(a===b)continue;const x=a.x-b.x,z=a.z-b.z,length=Math.hypot(x,z),reach=a.radius+b.radius+.35*this.size;if(length>0&&length<reach){const f=(1-length/reach)**2*2;dx+=x/length*f;dz+=z/length*f;}}
    d=Math.hypot(dx,dz)||1;const pace=a.pace*this.size*speed,blend=Math.min(1,dt*7);a.vx+=(dx/d*pace-a.vx)*blend;a.vz+=(dz/d*pace-a.vz)*blend;
    const oldX=a.x,oldZ=a.z,p=this.move(a,a.vx*dt,a.vz*dt);a.x=p.x;a.z=p.z;
-   const moved=Math.hypot(a.x-oldX,a.z-oldZ);a.stride=moved/Math.max(1e-9,pace*dt);a.phase+=moved/(.20*this.size*a.factor)*Math.PI*2;
-   if(moved>.00002*this.size){const yaw=Math.atan2(a.x-oldX,a.z-oldZ),delta=Math.atan2(Math.sin(yaw-a.yaw),Math.cos(yaw-a.yaw));a.yaw+=delta*Math.min(1,dt*14);}
-   if(a.stride<.12&&speed>0){a.timer=Math.min(a.timer,.25);a.vx*=.5;a.vz*=.5;}
+   const dxRun=a.x-oldX+travelX,dzRun=a.z-oldZ+travelZ,moved=Math.hypot(dxRun,dzRun);a.stride=Math.min(1.35,moved/Math.max(1e-9,pace*dt));a.phase+=moved/(.20*this.size*a.factor)*Math.PI*2;
+   if(moved>.00002*this.size){const yaw=Math.atan2(dxRun,dzRun),delta=Math.atan2(Math.sin(yaw-a.yaw),Math.cos(yaw-a.yaw));a.yaw+=delta*Math.min(1,dt*14);}
+   if(Math.hypot(a.x-oldX,a.z-oldZ)<.12*pace*dt&&speed>0){a.timer=Math.min(a.timer,.25);a.vx*=.5;a.vz*=.5;}
   }
  }
  update(dt,speed=1){this.accumulator+=Math.min(.1,Math.max(0,dt));while(this.accumulator>=1/60){this.step(1/60,speed);this.accumulator-=1/60;}}

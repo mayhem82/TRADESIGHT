@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="ground-mode"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#132820"><title>Gremlin Field · MAYHEM AR</title><link rel="stylesheet" href="style.css?v=gremlin-1"><link rel="stylesheet" href="controls.css?v=gremlin-1"><link rel="stylesheet" href="gremlins.css?v=gremlin-1"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23132820'/%3E%3Cpath d='M16 49V24m16 25V14m16 35V25' stroke='%23d2e8b0' stroke-width='5'/%3E%3C/svg%3E"></head>
+<html lang="en" class="ground-mode"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#132820"><title>Gremlin Field · MAYHEM AR</title><link rel="stylesheet" href="style.css?v=gremlin-1"><link rel="stylesheet" href="controls.css?v=swarm-1"><link rel="stylesheet" href="gremlins.css?v=gremlin-1"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23132820'/%3E%3Cpath d='M16 49V24m16 25V14m16 35V25' stroke='%23d2e8b0' stroke-width='5'/%3E%3C/svg%3E"></head>
 <body><main id="overlay">
  <div id="viewport" aria-label="Animated gremlin field preview"></div>
  <aside id="load-error" hidden role="alert"><strong>Watch the animated preview</strong><p id="load-error-detail"></p><a href="preview.html">Play video preview</a><button id="retry-preview">Retry interactive preview</button></aside>
@@ -11,15 +11,15 @@
  <button id="toggle-panel" class="panel-toggle" hidden aria-expanded="true" aria-controls="panel">Hide controls</button><button id="exit" class="panel-exit" hidden>Exit AR</button>
  <button id="quick-place" hidden>Place at ground marker</button>
  <div id="view-actions" hidden aria-label="View controls"><button id="view-play">Pause</button><button id="view-stop">Stop</button><button id="view-target">Plant</button><button id="view-fullscreen">Full screen</button><button id="view-menu">Controls</button><button id="view-exit">Exit AR</button><small id="view-hint">Tap the view to show these buttons.</small></div>
- <div id="joystick-controls" hidden aria-label="Precise AR alignment">
-  <div class="stick-wrap move-wrap"><span id="move-label">Move crowd</span><div id="move-stick" class="joystick" role="group" tabindex="0" aria-label="Move joystick: left, right, nearer, farther" aria-disabled="true"><i></i><b id="move-knob"></b></div><small>Nearer / farther</small></div>
+ <div id="joystick-controls" hidden aria-label="Swarm steering and AR alignment">
+  <div class="stick-wrap move-wrap"><span id="move-label">Move crowd</span><div id="move-stick" class="joystick" role="group" tabindex="0" aria-label="Move joystick: left, right, nearer, farther" aria-disabled="true"><i></i><b id="move-knob"></b></div><small id="move-caption">Nearer / farther</small><button id="swarm-mode" type="button" hidden aria-pressed="false">Switch to swarm</button></div>
   <div class="stick-wrap turn-wrap"><span>Height / turn</span><div id="turn-stick" class="joystick" role="group" tabindex="0" aria-label="Height and turn joystick" aria-disabled="true"><i></i><b id="turn-knob"></b></div><small>Up / down · turn</small></div>
   <div id="move-speed-control"><label for="travel-speed">Move speed</label><output id="travel-speed-value">1×</output><small id="travel-speed-metric">0.025 m/s</small><input id="travel-speed" type="range" min="-3" max="5" step="0.125" value="0"><button id="travel-normal">1×</button></div>
  </div>
  <section id="panel" aria-label="Gremlin and AR controls">
   <nav id="collection-nav" aria-label="AR suite"><a href="../projects/">AR suite</a><a href="../sun-demon-001/">Sun Demon</a><a href="../models/">Models</a></nav>
   <div class="panel-top"><span class="eyebrow">LITTLE GREMLINS · ROOM TO ROAM</span><span class="tag" id="motion-state">ROAMING</span></div>
-  <h2>Let them loose.</h2><p id="instruction">Little gremlins run their own routes across the field. Change the amount and size; they leave room for each other as they move.</p>
+  <h2>Let them loose.</h2><p id="instruction">Hold Run swarm to send them in a direction without lining them up. In live AR, use Switch to swarm on the left joystick. Release to let them roam again.</p>
   <div class="field-amount"><label class="range-label" for="gremlin-count">Gremlin amount <output id="gremlin-count-value">10 gremlins</output></label><div class="count-row"><input id="gremlin-count" type="range" min="1" max="100" step="1" value="10"><input id="gremlin-count-number" type="number" inputmode="numeric" min="1" max="100" step="1" value="10" aria-label="Number of gremlins"></div><div class="amount-presets"><button data-amount="1">1</button><button data-amount="10">10</button><button data-amount="30">30</button><button data-amount="100">100</button></div><button id="new-field" class="subtle">New gremlins ↻</button></div>
   <div class="playback"><button id="play" class="primary" disabled>Pause roaming</button><button id="restart" disabled>Restart roaming</button></div>
   <button id="open-fullscreen" class="subtle" disabled>Run full screen</button>
@@ -37,4 +37,4 @@
   <p id="status" class="status" role="status">Preparing your gremlins…</p>
   <footer><a href="references.html" target="_blank" rel="noopener">Movement &amp; material notes ↗</a><span>Ground placement stays fixed for this AR session.</span></footer>
  </section><noscript>This AR experience needs JavaScript.</noscript>
-</main><script src="bootstrap.js?v=gremlin-1"></script><script type="module" src="app.js?v=gremlin-1"></script></body></html>
+</main><script src="bootstrap.js?v=gremlin-1"></script><script type="module" src="app.js?v=swarm-1"></script></body></html>

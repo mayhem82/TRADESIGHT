@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Crowd,MAX_COUNT,profile,clamp} from './crowd.js';
+import {Crowd,MAX_COUNT,profile,clamp} from './crowd.js?v=swarm-1';
 import {loadPreviewTexture} from './preview-loading.js';
 let materials,geometry,grass,shadowTexture;
 export const groundTexture=()=>grass;
@@ -99,6 +99,10 @@ export class GremlinField{
  restart(){this.sim.time=0;this.sim.resetPositions();this.updateBounds();this.update(0,1,false);}
  update(dt,speed,playing=true){
   if(playing)this.sim.update(dt,speed);
+  const {travelX,travelZ}=this.sim;
+  this.visual.position.set(travelX,0,travelZ);
+  this.boundary.position.x=travelX;this.boundary.position.z=travelZ;
+  this.ruler.position.x=travelX-.5;this.ruler.position.z=travelZ+this.sim.radius+.25*this.sim.size+.05;
   for(let i=0;i<this.sim.agents.length;i++){
    const a=this.sim.agents[i],rig=this.rigs[i];poseRig(rig,a,this.sim.time,this.sim.size);
    for(const part of rig.parts){const batch=this.byKey.get(part.key);batch.mesh.setMatrixAt(i*batch.per+part.slot,part.node.matrixWorld);}

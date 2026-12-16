@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {GremlinField,loadGremlinTextures,groundTexture} from './gremlins.js?v=gremlin-1';
-import {boundedCount} from './crowd.js';
+import {GremlinField,loadGremlinTextures,groundTexture} from './gremlins.js?v=swarm-1';
+import {boundedCount} from './crowd.js?v=swarm-1';
 import {checkARSupport} from './preview-loading.js';
 import {readSettings,writeSettings} from './settings.js?v=gremlin-1';
 import {ViewControls} from './view-controls.js?v=gremlin-1';
@@ -13,7 +13,7 @@ let amount=prefs.amount,fieldSeed=prefs.fieldSeed,spacing=prefs.spacing,previewZ
 let creatureSize=prefs.creatureSize,roamSpeed=prefs.roamSpeed,playing=true,creatureTransparency=prefs.creatureTransparency,exposureEV=prefs.exposureEV,travelExponent=prefs.travelExponent,startHeight=prefs.startHeight;
 let groundMethod=prefs.groundMethod,groundDistance=prefs.groundDistance,cutoffEnabled=prefs.cutoffEnabled,cutoffOffset=0,showCutoffGuide=false;
 let showRuler=prefs.showRuler,showBoundary=prefs.showBoundary;
-let position=new T.Vector3(),crowdOffset=new T.Vector3(),yaw=0,crowdYaw=0,stickTarget='crowd',stickMove=[0,0],stickTurn=[0,0],groupMoved=false;
+let position=new T.Vector3(),crowdOffset=new T.Vector3(),yaw=0,crowdYaw=0,stickTarget='crowd',swarmMode=false,stickMove=[0,0],stickTurn=[0,0],groupMoved=false;
 let surfaceRay=null,surfaceTap=null,drag=null,previewYaw=.34,lastSyncKey='';
 const cameraPoint=new T.Vector3();
 const pads=[],UP=new T.Vector3(0,1,0),cutoffPlane=new T.Plane(UP.clone(),0),savedSize=new T.Vector2();
@@ -26,10 +26,11 @@ function savePreferences(){
  $('settings-status').textContent=saved?'Settings saved on this device. Choose a new ground spot each AR session.':'Settings apply now, but this browser could not save them.';
 }
 function canView(){return state.ready&&!state.starting&&(!state.session||(state.placed&&state.tracking&&overlay.visible));}
+function driving(){return !state.session||swarmMode;}
 function sync(){
  viewControls?.sync();const active=!!state.session,allowed=canView();
  document.documentElement.classList.toggle('tracking-lost',active&&!state.tracking);document.documentElement.classList.toggle('ar-placed',active&&state.placed);
- const key=[active,allowed,state.ready,state.supported,state.starting,state.placed,state.tracking,!!state.candidate,groundMethod,stickTarget,playing,$('panel').hidden,viewControls?.clean].join('|');
+ const key=[active,allowed,state.ready,state.supported,state.starting,state.placed,state.tracking,!!state.candidate,groundMethod,stickTarget,swarmMode,playing,$('panel').hidden,viewControls?.clean].join('|');
  if(key===lastSyncKey)return;lastSyncKey=key;
  $('start').disabled=!state.ready||!state.supported||active||state.starting;
  for(const id of ['play','restart'])$(id).disabled=!allowed;
@@ -41,10 +42,20 @@ function sync(){
  $('place').disabled=!state.tracking||(!state.placed&&!state.candidate);
  $('place').textContent=state.placed?'Choose ground spot again':groundMethod==='detected'?'Place field at ground marker':'Place field at centre of view';
  $('quick-place').hidden=!active||state.placed||!$('panel').hidden;$('quick-place').disabled=!state.tracking||!state.candidate;$('quick-place').textContent=$('place').textContent;
- const sticks=active&&state.placed&&state.tracking&&!viewControls?.clean;$('joystick-controls').hidden=!sticks;
- for(const pad of pads)pad.element.setAttribute('aria-disabled',String(!sticks));
+ const sticks=active&&state.placed&&state.tracking&&overlay.visible&&!viewControls?.clean;
+ const previewDrive=!active&&state.ready&&!viewControls?.clean;
+ $('joystick-controls').hidden=!sticks&&!previewDrive;
+ $('swarm-mode').hidden=!sticks;
+ $('swarm-mode').setAttribute('aria-pressed',String(swarmMode));
+ $('swarm-mode').textContent=swarmMode?'Switch to alignment':'Switch to swarm';
+ for(const pad of pads){
+  const move=pad.element.id==='move-stick';
+  pad.element.setAttribute('aria-disabled',String(move?(!sticks&&!previewDrive||driving()&&!playing):!sticks));
+ }
  $('target-crowd').setAttribute('aria-pressed',String(stickTarget==='crowd'));$('target-all').setAttribute('aria-pressed',String(stickTarget==='all'));
- $('move-label').textContent=stickTarget==='crowd'?'Move crowd':'Move crowd + level';
+ $('move-label').textContent=driving()?'Run swarm':stickTarget==='crowd'?'Move crowd':'Move crowd + level';
+ $('move-caption').textContent=driving()?'Hold to steer · release to roam':'Nearer / farther';
+ $('move-stick').setAttribute('aria-label',driving()?'Run swarm joystick, or use arrow keys':'Move joystick: left, right, nearer, farther');
  if(gremlins){gremlins.ruler.visible=showRuler&&!viewControls?.clean;gremlins.boundary.visible=showBoundary&&!viewControls?.clean;}
  if(gremlins)gremlins.guide.visible=!viewControls?.clean&&active&&state.tracking&&!state.placed&&!!state.candidate;
 }
@@ -77,7 +88,7 @@ function fieldUI(){
 function motionUI(){
  $('roam-speed').value=roamSpeed;$('roam-speed-value').textContent=pretty(roamSpeed);$('play').textContent=playing?'Pause roaming':'Resume roaming';$('motion-state').textContent=playing?'ROAMING':'PAUSED';viewControls?.sync();
 }
-function togglePlay(){if(!canView())return;playing=!playing;motionUI();sync();viewControls?.reveal();}
+function togglePlay(){if(!canView())return;zeroSticks();playing=!playing;motionUI();sync();viewControls?.reveal();}
 function restartRoaming(){if(!canView())return;zeroSticks();gremlins.restart();playing=true;refreshFloor();motionUI();sync();}
 function refreshFloor(){if(!floor||!gremlins)return;const r=gremlins.bounds.radius+.15;floor.children[0].geometry.dispose();floor.children[0].geometry=new T.CircleGeometry(r,96);floor.children[1].geometry.dispose();floor.children[1].geometry=new T.RingGeometry(r,r+.005,96);groundTexture().repeat.set(r*2,r*2);}
 function configureField(){zeroSticks();buildCrowd();if(!state.session)previewZoom=amount===1?.48:1;fieldUI();sync();savePreferences();note(amount+' individual gremlins. The field leaves room for their full movement.');}
@@ -88,7 +99,7 @@ function buildCrowd(){
 }
 function discardAnchor(){try{state.anchor?.delete();}catch{}state.anchor=null;state.anchorPending=false;}
 function zeroSticks(){
- stickMove=[0,0];stickTurn=[0,0];
+ stickMove=[0,0];stickTurn=[0,0];gremlins?.sim.setSteering();
  for(const pad of pads){pad.pointer=null;pad.knob.style.transform='';pad.element.setAttribute('aria-valuetext','Centred');}
  if(groupMoved&&state.session&&state.placed){state.anchorPending=true;if(surfaceRay){const d=position.clone().sub(surfaceRay.origin);groundDistance=clamp(d.length(),.2,5);surfaceRay.direction.copy(d.normalize());distanceUI();savePreferences();}}
  groupMoved=false;
@@ -96,19 +107,35 @@ function zeroSticks(){
 function beginStick(){if(stickTarget==='all'&&!groupMoved){position.copy(overlay.position);discardAnchor();state.epoch++;groupMoved=true;}sync();}
 function moveWithSticks(dt){
  if(!state.session||!state.placed||!state.tracking||!lastCamera)return;
- if(!stickMove.some(Boolean)&&!stickTurn.some(Boolean))return;
+ const move=driving()?[0,0]:stickMove;
+ if(!move.some(Boolean)&&!stickTurn.some(Boolean))return;
  const right=new T.Vector3(lastCamera[0],0,lastCamera[2]).normalize(),near=new T.Vector3(lastCamera[8],0,lastCamera[10]).normalize();if(near.lengthSq()<.001)near.set(0,0,1);
- const delta=right.multiplyScalar(stickMove[0]).addScaledVector(near,stickMove[1]).multiplyScalar(.025*dt*factor());delta.y=-stickTurn[1]*.025*dt*factor();
+ const delta=right.multiplyScalar(move[0]).addScaledVector(near,move[1]).multiplyScalar(.025*dt*factor());delta.y=-stickTurn[1]*.025*dt*factor();
  if(stickTarget==='crowd'){delta.applyAxisAngle(UP,-yaw);crowdOffset.add(delta);crowdOffset.clampScalar(-2,2);crowdYaw-=stickTurn[0]*.45*dt;applyCrowdAlignment();}
  else{position.add(delta);yaw-=stickTurn[0]*.45*dt;overlay.position.copy(position);overlay.rotation.y=yaw;}
 }
+// Convert a screen-relative steering vector into the anchored field's X/Z.
+function steerSwarm(){
+ if(!gremlins)return;
+ const [x,y]=stickMove;
+ if(!playing||!driving()||state.session&&(!state.tracking||!state.placed||!lastCamera)){gremlins.sim.setSteering();return;}
+ const right=state.session?new T.Vector3(lastCamera[0],0,lastCamera[2]):new T.Vector3(Math.cos(previewYaw),0,-Math.sin(previewYaw));
+ if(right.lengthSq()<.0001&&state.session)right.set(lastCamera[10],0,-lastCamera[8]);
+ if(right.lengthSq()<.0001)right.set(1,0,0);
+ right.normalize();
+ const near=new T.Vector3(-right.z,0,right.x);
+ const heading=state.session?overlay.rotation.y+crowdYaw:0;
+ const direction=right.multiplyScalar(x).addScaledVector(near,y).applyAxisAngle(UP,-heading);
+ gremlins.sim.setSteering(direction.x,direction.z);
+}
 function bindStick(id,assign){
+ const isDrive=()=>id==='move'&&driving();
  const element=$(id+'-stick'),knob=$(id+'-knob'),pad={element,knob,pointer:null};pads.push(pad);
  const input=e=>{const b=element.getBoundingClientRect();let x=(e.clientX-b.x-b.width/2)/(b.width*.34),y=(e.clientY-b.y-b.height/2)/(b.height*.34),n=Math.max(1,Math.hypot(x,y));x/=n;y/=n;if(Math.hypot(x,y)<.12)x=y=0;assign([x,y]);knob.style.transform=`translate(${x*28}px,${y*28}px)`;element.setAttribute('aria-valuetext',`${Math.round(x*100)}, ${Math.round(y*100)}`);};
- element.onpointerdown=e=>{if(element.getAttribute('aria-disabled')==='true'||pad.pointer!==null)return;e.preventDefault();beginStick();pad.pointer=e.pointerId;element.setPointerCapture(e.pointerId);input(e);};
+ element.onpointerdown=e=>{if(element.getAttribute('aria-disabled')==='true'||pad.pointer!==null)return;e.preventDefault();if(!isDrive())beginStick();pad.pointer=e.pointerId;element.setPointerCapture(e.pointerId);input(e);};
  element.onpointermove=e=>{if(e.pointerId===pad.pointer){e.preventDefault();input(e);}};
  for(const type of ['pointerup','pointercancel','lostpointercapture'])element.addEventListener(type,e=>{if(e.pointerId===pad.pointer){pad.pointer=null;assign([0,0]);knob.style.transform='';element.setAttribute('aria-valuetext','Centred');if(pads.every(p=>p.pointer===null))zeroSticks();}});
- element.onkeydown=e=>{if(element.getAttribute('aria-disabled')==='true'||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();beginStick();assign([e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0]);moveWithSticks(.08);zeroSticks();};
+ element.onkeydown=e=>{if(element.getAttribute('aria-disabled')==='true'||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();if(!isDrive())beginStick();assign([e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0]);if(isDrive()){steerSwarm();gremlins.update(.08,roamSpeed,true);}else moveWithSticks(.08);zeroSticks();};
 }
 function viewRay(x=0,y=0){
  if(!lastView||!lastProjection)return null;const world=new T.Matrix4().fromArray(lastView),inverse=new T.Matrix4().fromArray(lastProjection).invert();
@@ -164,13 +191,13 @@ async function startAR(){
   state.hitSource=null;try{const viewer=await s.requestReferenceSpace('viewer');state.hitSource=await s.requestHitTestSource({space:viewer});}catch{groundMethod='manual';}
   if(state.session!==s){state.hitSource?.cancel();return;}
   Object.assign(state,{placed:false,candidate:null,tracking:false});playing=false;motionUI();zeroSticks();centreCrowd();surfaceRay=surfaceTap=null;lastView=lastProjection=null;lastTime=null;cutoffOffset=0;cutoffUI();
-  floor.visible=false;overlay.visible=false;scene.background=null;renderer.setClearColor(0,0);document.documentElement.classList.add('xr');$('panel').hidden=false;$('mode').textContent='LIVE GROUND AR';placementPrompt();
+  swarmMode=false;gremlins.restart();floor.visible=false;overlay.visible=false;scene.background=null;renderer.setClearColor(0,0);document.documentElement.classList.add('xr');$('panel').hidden=false;$('mode').textContent='LIVE GROUND AR';placementPrompt();
  }catch(e){if(s&&state.session===s)await s.end().catch(()=>{});note(e.name==='NotAllowedError'?'Camera / AR permission was not granted. You can retry Start AR.':'AR could not start ('+e.name+'). Use supported Android Chrome.');}
  finally{state.starting=false;sync();}
 }
 function finishAR(s){
  if(state.session!==s)return;zeroSticks();state.epoch++;try{state.hitSource?.cancel();}catch{}discardAnchor();
- Object.assign(state,{session:null,reference:null,hitSource:null,candidate:null,placed:false,tracking:false,anchorBusy:false});playing=true;motionUI();viewControls?.reset();centreCrowd();lastTime=null;reticle.visible=false;
+ Object.assign(state,{session:null,reference:null,hitSource:null,candidate:null,placed:false,tracking:false,anchorBusy:false});playing=true;gremlins.restart();motionUI();viewControls?.reset();centreCrowd();lastTime=null;reticle.visible=false;
  document.documentElement.classList.remove('xr');$('panel').hidden=false;$('mode').textContent='3D PREVIEW';floor.visible=true;overlay.visible=true;overlay.position.set(0,0,0);surfaceRay=surfaceTap=null;lastView=lastProjection=null;
  scene.background=new T.Color(0x132820);renderer.setClearColor(0x132820,1);camera.fov=39;queueMicrotask(resize);track('Drag to turn · + to zoom.');note('AR ended. Choose a new ground spot next time.');sync();
 }
@@ -181,9 +208,12 @@ function render(time,frame){
  else{
   const h=gremlins.bounds.height,r=gremlins.bounds.radius,target=startHeight+h*.4;
   const halfFov=Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect)),sphere=Math.hypot(r,h*.75),fit=sphere/Math.sin(halfFov)*1.06*previewZoom,distance=fit*.88;
-  camera.position.set(Math.sin(previewYaw)*distance,target+fit*.475,Math.cos(previewYaw)*distance);camera.lookAt(0,target,0);
+  const {travelX,travelZ}=gremlins.sim;
+  camera.position.set(travelX+Math.sin(previewYaw)*distance,target+fit*.475,travelZ+Math.cos(previewYaw)*distance);camera.lookAt(travelX,target,travelZ);
+  floor.position.set(travelX,0,travelZ);
+  groundTexture().offset.set(travelX,-travelZ);
  }
- if(advance)moveWithSticks(dt);gremlins.update(advance&&!document.hidden?dt:0,roamSpeed,playing&&advance&&!document.hidden);scene.updateMatrixWorld(true);applyCutoff();renderer.render(scene,camera);
+ if(advance){moveWithSticks(dt);steerSwarm();}gremlins.update(advance&&!document.hidden?dt:0,roamSpeed,playing&&advance&&!document.hidden);scene.updateMatrixWorld(true);applyCutoff();renderer.render(scene,camera);
 }
 async function init(){
  renderer=new T.WebGLRenderer({alpha:true,antialias:true});renderer.setClearColor(0x132820,1);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.9;renderer.localClippingEnabled=true;renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');$('viewport').append(renderer.domElement);
@@ -220,7 +250,8 @@ async function init(){
  $('creature-transparency').oninput=e=>{creatureTransparency=Number(e.target.value);appearanceUI();};
  $('appearance-reset').onclick=()=>{zeroSticks();creatureSize=1;creatureTransparency=0;configureField();};
  $('travel-speed').oninput=e=>{travelExponent=Number(e.target.value);movementUI();savePreferences();};$('travel-normal').onclick=()=>{travelExponent=0;movementUI();savePreferences();};$('stop-motion').onclick=zeroSticks;
- for(const [id,axis]of [['quick-nearer',1],['quick-farther',-1]])$(id).onclick=()=>{if(!state.placed||!state.tracking)return;zeroSticks();beginStick();stickMove=[0,axis];moveWithSticks(.2/factor());zeroSticks();};
+ for(const [id,axis]of [['quick-nearer',1],['quick-farther',-1]])$(id).onclick=()=>{if(!state.placed||!state.tracking)return;zeroSticks();beginStick();const was=swarmMode;swarmMode=false;stickMove=[0,axis];moveWithSticks(.2/factor());zeroSticks();swarmMode=was;sync();};
+ $('swarm-mode').onclick=()=>{zeroSticks();swarmMode=!swarmMode;sync();note(swarmMode?'Hold Run swarm to steer their run. Release to let them roam.':'Move crowd and Height / turn are for alignment.');};
  $('face-me').onclick=()=>{if(!state.placed||!lastCamera)return;zeroSticks();const angle=Math.atan2(lastCamera[12]-overlay.position.x,lastCamera[14]-overlay.position.z);if(stickTarget==='crowd'){crowdYaw=angle-yaw;applyCrowdAlignment();}else{yaw=angle;overlay.rotation.y=yaw;}};
  $('toggle-panel').onclick=()=>viewControls.showPanel($('panel').hidden);$('joystick-align').onclick=()=>{zeroSticks();viewControls.showPanel(false);};$('centre-crowd').onclick=centreCrowd;
  for(const target of ['crowd','all'])$('target-'+target).onclick=()=>{zeroSticks();stickTarget=target;sync();};bindStick('move',v=>stickMove=v);bindStick('turn',v=>stickTurn=v);
