@@ -1,0 +1,64 @@
+export const MAX_COUNT=100;
+export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+export const boundedCount=v=>clamp(Math.round(Number(v)||10),1,MAX_COUNT);
+export function random(seed){let x=seed>>>0;return()=>{x+=0x6D2B79F5;let t=x;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+export function profile(seed,index){
+ const key=(Math.imul(index+1,2654435761)^(seed>>>0))>>>0,r=random(key);
+ return{key,index,factor:.9+r()*.2,headWidth:.94+r()*.13,headHeight:.95+r()*.12,earSpan:.9+r()*.19,earTilt:(r()-.5)*.24,hue:r(),phase:r()*Math.PI*2,pace:.29+r()*.21};
+}
+function hexPoints(){const p=[{x:0,z:0}];for(let ring=1;ring<15;ring++){const rows=[];for(let q=-ring;q<=ring;q++)for(let r=-ring;r<=ring;r++)if(Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))===ring)rows.push({x:q+r*.5,z:r*Math.sqrt(3)/2});rows.sort((a,b)=>Math.atan2(a.z,a.x)-Math.atan2(b.z,b.x));p.push(...rows);}return p;}
+const HEX=hexPoints();
+export class Crowd{
+ constructor({count=10,seed=20261216,size=1,spread=1}={}){this.seed=seed;this.size=size;this.spread=spread;this.agents=[];this.time=0;this.steps=0;this.accumulator=0;this.radius=0;this.configure({count,size,spread});}
+ get gap(){return .025*this.size;}
+ clearAt(x,z,radius,ignore=-1){for(let i=0;i<this.agents.length;i++){if(i===ignore)continue;const a=this.agents[i],d=radius+a.radius+this.gap+.001*this.size;if((x-a.x)**2+(z-a.z)**2<d*d)return false;}return true;}
+ positionFor(a){
+  const angle=random(this.seed)()*Math.PI*2,c=Math.cos(angle),s=Math.sin(angle),pitch=.60*this.size*this.spread;
+  for(const p of HEX){const x=(p.x*c-p.z*s)*pitch,z=(p.x*s+p.z*c)*pitch;if(this.clearAt(x,z,a.radius)){a.x=x;a.z=z;return;}}
+  // The outer fallback is beyond every existing footprint, so spawning never stacks.
+  let radius=Math.max(1,...this.agents.map(b=>Math.hypot(b.x,b.z)+b.radius))+a.radius+this.gap+.02*this.size;
+  a.x=Math.cos(angle+a.index)*radius;a.z=Math.sin(angle+a.index)*radius;
+ }
+ configure({count=this.agents.length||10,size=this.size,spread=this.spread}){
+  count=boundedCount(count);size=clamp(size,.1,5);spread=clamp(spread,1,3);const ratio=size/this.size,relayout=spread!==this.spread;
+  if(ratio!==1){for(const a of this.agents){a.x*=ratio;a.z*=ratio;a.tx*=ratio;a.tz*=ratio;a.radius*=ratio;a.vx*=ratio;a.vz*=ratio;}this.radius*=ratio;}
+  this.size=size;this.spread=spread;
+  this.agents.length=Math.min(count,this.agents.length);
+  while(this.agents.length<count){const p=profile(this.seed,this.agents.length),rng=random(p.key+119),a={...p,rng,radius:.24*size*p.factor,x:0,z:0,vx:0,vz:0,yaw:rng()*Math.PI*2,phase:p.phase,stride:0,timer:0,tx:0,tz:0};this.positionFor(a);this.agents.push(a);}
+  this.radius=Math.max(this.radius,.45*Math.sqrt(count)*size*spread,...this.agents.map(a=>Math.hypot(a.x,a.z)+a.radius+.08*size));
+  if(relayout)this.resetPositions();else for(const a of this.agents)if(!a.timer)this.target(a);
+ }
+ resetPositions(){const agents=this.agents;this.agents=[];this.radius=.45*Math.sqrt(agents.length)*this.size*this.spread;for(const a of agents){a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;this.positionFor(a);a.vx=a.vz=0;a.timer=0;this.agents.push(a);this.radius=Math.max(this.radius,Math.hypot(a.x,a.z)+a.radius+.08*this.size);}for(const a of this.agents)this.target(a);this.accumulator=0;}
+ target(a){const angle=a.rng()*Math.PI*2,r=Math.sqrt(a.rng())*Math.max(0,this.radius-a.radius-.08*this.size);a.tx=Math.cos(angle)*r;a.tz=Math.sin(angle)*r;a.timer=.8+a.rng()*2.8;}
+ sweep(a,x,z,dx,dz){
+  let t=1,hit=null;const A=dx*dx+dz*dz;if(A<1e-18)return{x,z,hit:null};
+  for(const b of this.agents){if(b===a)continue;const px=x-b.x,pz=z-b.z,R=a.radius+b.radius+this.gap,B=px*dx+pz*dz,C=px*px+pz*pz-R*R;
+   if(B>=0)continue;const disc=B*B-A*C;if(disc<0)continue;const entry=(-B-Math.sqrt(disc))/A;
+   if(entry>=-1e-8&&entry<t){t=Math.max(0,entry);hit=b;}
+  }
+  const safe=Math.max(0,t-(hit?.00002:0));return{x:x+dx*safe,z:z+dz*safe,hit};
+ }
+ move(a,dx,dz){
+  let ex=a.x+dx,ez=a.z+dz,limit=this.radius-a.radius-.001*this.size,d=Math.hypot(ex,ez);if(d>limit){ex*=limit/d;ez*=limit/d;}dx=ex-a.x;dz=ez-a.z;
+  const first=this.sweep(a,a.x,a.z,dx,dz);if(!first.hit)return first;
+  const nx=first.x-first.hit.x,nz=first.z-first.hit.z,n=Math.hypot(nx,nz)||1,ux=nx/n,uz=nz/n;
+  let sx=ex-first.x,sz=ez-first.z,dot=sx*ux+sz*uz;if(dot<0){sx-=ux*dot;sz-=uz*dot;}
+  ex=first.x+sx;ez=first.z+sz;d=Math.hypot(ex,ez);if(d>limit){ex*=limit/d;ez*=limit/d;}
+  return this.sweep(a,first.x,first.z,ex-first.x,ez-first.z);
+ }
+ step(dt,speed){
+  const n=this.agents.length;this.time+=dt*speed;const start=this.steps++%n;
+  for(let k=0;k<n;k++){
+   const a=this.agents[(start+k)%n];a.timer-=dt*speed;if(a.timer<=0||Math.hypot(a.tx-a.x,a.tz-a.z)<.10*this.size)this.target(a);
+   let dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz)||1;dx/=d;dz/=d;
+   for(const b of this.agents){if(a===b)continue;const x=a.x-b.x,z=a.z-b.z,length=Math.hypot(x,z),reach=a.radius+b.radius+.35*this.size;if(length>0&&length<reach){const f=(1-length/reach)**2*2;dx+=x/length*f;dz+=z/length*f;}}
+   d=Math.hypot(dx,dz)||1;const pace=a.pace*this.size*speed,blend=Math.min(1,dt*7);a.vx+=(dx/d*pace-a.vx)*blend;a.vz+=(dz/d*pace-a.vz)*blend;
+   const oldX=a.x,oldZ=a.z,p=this.move(a,a.vx*dt,a.vz*dt);a.x=p.x;a.z=p.z;
+   const moved=Math.hypot(a.x-oldX,a.z-oldZ);a.stride=moved/Math.max(1e-9,pace*dt);a.phase+=moved/(.20*this.size*a.factor)*Math.PI*2;
+   if(moved>.00002*this.size){const yaw=Math.atan2(a.x-oldX,a.z-oldZ),delta=Math.atan2(Math.sin(yaw-a.yaw),Math.cos(yaw-a.yaw));a.yaw+=delta*Math.min(1,dt*14);}
+   if(a.stride<.12&&speed>0){a.timer=Math.min(a.timer,.25);a.vx*=.5;a.vz*=.5;}
+  }
+ }
+ update(dt,speed=1){this.accumulator+=Math.min(.1,Math.max(0,dt));while(this.accumulator>=1/60){this.step(1/60,speed);this.accumulator-=1/60;}}
+ clearance(){let min=Infinity;for(let i=0;i<this.agents.length;i++)for(let j=0;j<i;j++){const a=this.agents[i],b=this.agents[j];min=Math.min(min,Math.hypot(a.x-b.x,a.z-b.z)-a.radius-b.radius);}return min;}
+}
