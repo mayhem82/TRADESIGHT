@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Crowd,MAX_COUNT,profile,clamp,MAX_FISH_SCALE} from './crowd.js?v=fish-9';
-import {fishBody,fishMaterials} from './fish-skin.js?v=fish-4';
+import {fishBody,fishMaterials,attachSwimShader,bendOffset,bendSlope} from './fish-skin.js?v=fish-10';
 let materials,geometry,grass,shadowTexture;
 export const groundTexture=()=>grass;
 const group=(parent,x=0,y=0,z=0)=>{const o=new T.Group();o.position.set(x,y,z);parent?.add(o);return o;};
@@ -13,26 +13,26 @@ export async function loadFishTextures(renderer){
  const shadow=document.createElement('canvas');shadow.width=shadow.height=64;const sx=shadow.getContext('2d'),grad=sx.createRadialGradient(32,32,3,32,32,31);grad.addColorStop(0,'rgba(0,0,0,.32)');grad.addColorStop(1,'rgba(0,0,0,0)');sx.fillStyle=grad;sx.fillRect(0,0,64,64);shadowTexture=new T.CanvasTexture(shadow);
  materials=fishMaterials(renderer);
  geometry={perchBody:fishBody(true),bassBody:fishBody(false),sphere:new T.SphereGeometry(1,16,10),bassTail:fin([[0,.012],[.030,.025],[.066,.059],[.061,.028],[.041,0],[.061,-.030],[.066,-.057],[.028,-.023],[0,-.012]]).rotateY(Math.PI/2),perchTail:fin([[0,.013],[.024,.028],[.050,.046],[.064,.043],[.068,.026],[.068,-.027],[.064,-.043],[.051,-.046],[.024,-.027],[0,-.013]]).rotateY(Math.PI/2),spines:fin([[0,0],[.014,.049],[.022,.041],[.031,.063],[.039,.048],[.049,.064],[.057,.044],[.068,.054],[.075,.036],[.088,.042],[.101,0]]).rotateY(Math.PI/2),dorsal:fin([[0,0],[.021,.063],[.053,.054],[.092,0]]).rotateY(Math.PI/2),pectoral:fin([[0,0],[.025,-.025],[.058,-.065],[.057,-.015]]).rotateX(Math.PI/2),shadow:new T.PlaneGeometry(1,1)};
+ geometry.anal=geometry.dorsal.clone().rotateZ(Math.PI);geometry.pectoralLeft=geometry.pectoral.clone().rotateZ(Math.PI);
 }
 export const schoolSpecies=(mode,index)=>mode==='mixed'?(index%2?'bass':'perch'):mode;
 export function createRig(p,species='perch'){
  const gold=species==='perch';
- const root=group(),parts=[],slots={},body=group(root),mid=group(body,0,0,-.075),tail=group(mid,0,0,-.060);
+ const root=group(),parts=[],slots={},body=group(root),tail=group(body,0,-.004,-.151),rear=group(body,0,gold?.042:.033,-.053),anal=group(body,0,gold?-.028:-.022,-.083);
  function part(parent,g,m,x,y,z,sx=1,sy=1,sz=1){const node=new T.Object3D();node.position.set(x,y,z);node.scale.set(sx,sy,sz);parent.add(node);const key=g+':'+m,slot=slots[key]||0;slots[key]=slot+1;parts.push({node,geometry:geometry[g],material:m,key,slot});return node;}
  part(body,gold?'perchBody':'bassBody','body',0,0,0);
- part(mid,'sphere','body',0,0,-.024,.023,.031,.057);
- if(gold)part(tail,'perchTail','fin',0,0,-.013,1,.97,.92);
- else part(tail,'bassTail','fin',0,0,-.013,1,.93,.94);
+ if(gold)part(tail,'perchTail','fin',0,0,.006,1,.97,.92);
+ else part(tail,'bassTail','fin',0,0,.006,1,.93,.94);
  part(body,'spines','fin',0,gold?.063:.049,.055,1,gold?.76:.92,gold?.9:.96);
- part(body,'dorsal','fin',0,gold?.054:.043,gold?-.028:-.053,1,gold?.57:.56,gold?.68:.62);
- part(mid,'dorsal','fin',0,-.025,-.003,1,-.44,.49);
+ part(rear,'dorsal','fin',0,0,0,1,gold?.57:.56,gold?.68:.62);
+ part(anal,'anal','fin',0,0,0,1,.37,.48);
  const fins=[];
  for(const side of [-1,1]){
   part(body,'sphere','eye',side*(gold?.029:.026),gold?.005:.012,.103,.0065,.008,.009);
   part(body,'sphere','pupil',side*(gold?.0335:.031),gold?.005:.012,.105,.004,.0058,.0054);
-  const hinge=group(body,side*.038,-.023,.034);part(hinge,'pectoral','fin',0,0,0,side*.82,1,-1);fins.push({hinge,side});
+  const hinge=group(body,side*.032,-.018,.040);part(hinge,side<0?'pectoralLeft':'pectoral','fin',0,0,0,.82,1,1);fins.push({hinge,side});
  }
- return{root,body,mid,tail,fins,parts,slots,profile:p,species,lastYaw:null,lastTime:null,bank:0};
+ return{root,body,tail,rear,anal,bend:0,fins,parts,slots,profile:p,species,lastYaw:null,lastTime:null,bank:0};
 }
 export function poseRig(rig,a,time,size,heightSpread=0){
  const p=rig.profile,activity=Math.min(1,a.stride),phase=a.phase+time*(rig.species==='bass'?2.1:1.7);
@@ -46,7 +46,11 @@ export function poseRig(rig,a,time,size,heightSpread=0){
  rig.root.position.set(a.x,(.13+.08*p.factor)*size+(.033*Math.sin(time*1.32+p.phase)+.016*Math.sin(time*.71+p.phase*1.9))*size+heightSpread*level,a.z);
  rig.root.rotation.set(0,a.yaw,0);rig.root.scale.setScalar(size*p.factor);
  rig.body.rotation.z=rig.bank+Math.sin(phase)*(.025+.06*activity);rig.body.rotation.x=-.095*Math.cos(time*1.32+p.phase)-Math.min(.18,heightSpread*.10)*Math.cos(wave);
- rig.mid.rotation.y=Math.sin(phase-.5)*(.10+.21*activity);rig.tail.rotation.y=Math.sin(phase-1.25)*(.17+.35*activity);
+ rig.bend=Math.sin(phase-.65)*(.018+.036*activity);
+ for(const hinge of [rig.tail,rig.rear,rig.anal]){
+  const z=hinge.position.z;hinge.position.x=bendOffset(z,rig.bend);hinge.rotation.y=Math.atan(bendSlope(z,rig.bend));
+ }
+ rig.tail.rotation.y+=Math.sin(phase-1.35)*(.07+.13*activity);
  for(const {hinge,side} of rig.fins){hinge.rotation.y=side*(.36+.25*Math.cos(phase+side*.3));hinge.rotation.z=side*(.22+.24*Math.sin(phase*.8+side));}
  rig.root.updateMatrixWorld(true);
 }
@@ -61,8 +65,12 @@ export class FishField{
    const rig=this.rigs.find(r=>r.species===species);
    for(const [key,per] of Object.entries(rig.slots)){
     const part=rig.parts.find(p=>p.key===key),mat=materials[species][part.material].clone();mat.userData.baseOpacity=mat.opacity;this.ownedMaterials.push(mat);
-    const mesh=new T.InstancedMesh(part.geometry,mat,counts[species]*per);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.name=species+':'+key;this.visual.add(mesh);
-    const batch={key,per,mesh,species};this.batches.push(batch);this.byKey.set(mesh.name,batch);
+    const isBody=part.material==='body';
+    const geo=isBody?part.geometry.clone():part.geometry;
+    const bend=isBody?new T.InstancedBufferAttribute(new Float32Array(counts[species]*per),1).setUsage(T.DynamicDrawUsage):null;
+    if(bend){geo.setAttribute('swimBend',bend);attachSwimShader(mat);}
+    const mesh=new T.InstancedMesh(geo,mat,counts[species]*per);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.name=species+':'+key;this.visual.add(mesh);
+    const batch={key,per,mesh,species,bend};this.batches.push(batch);this.byKey.set(mesh.name,batch);
    }
   }
   for(const rig of this.rigs){const value=.84+rig.profile.hue*.16,tint=new T.Color(value,value,value);for(const part of rig.parts){const b=this.byKey.get(rig.species+':'+part.key);b.mesh.setColorAt(rig.instanceIndex*b.per+part.slot,tint);}}
@@ -90,12 +98,12 @@ export class FishField{
   this.ruler.position.x=-.5;this.ruler.position.z=this.sim.shape==='river'?Math.min(1,this.sim.halfLength):this.sim.radius+.25*this.sim.size+.05;
   for(let i=0;i<this.sim.agents.length;i++){
    const a=this.sim.agents[i],rig=this.rigs[i];poseRig(rig,a,this.sim.time,this.sim.size,this.heightSpread);
-   for(const part of rig.parts){const batch=this.byKey.get(rig.species+':'+part.key);batch.mesh.setMatrixAt(rig.instanceIndex*batch.per+part.slot,part.node.matrixWorld);}
+   for(const part of rig.parts){const batch=this.byKey.get(rig.species+':'+part.key);const index=rig.instanceIndex*batch.per+part.slot;batch.mesh.setMatrixAt(index,part.node.matrixWorld);batch.bend?.setX(index,rig.bend);}
    const o=this.shadowPose;o.position.set(a.x,.0007,a.z);o.rotation.set(-Math.PI/2,0,-a.yaw);o.scale.set(.14*this.sim.size*a.factor,.37*this.sim.size*a.factor,1);o.updateMatrix();this.shadows.setMatrixAt(i,o.matrix);
   }
-  for(const b of this.batches)b.mesh.instanceMatrix.needsUpdate=true;this.shadows.instanceMatrix.needsUpdate=true;
+  for(const b of this.batches){b.mesh.instanceMatrix.needsUpdate=true;if(b.bend)b.bend.needsUpdate=true;}this.shadows.instanceMatrix.needsUpdate=true;
  }
  setOpacity(opacity){for(const m of this.ownedMaterials){m.opacity=m.userData.baseOpacity*opacity;m.transparent=m.opacity<1;m.depthWrite=!m.transparent;m.needsUpdate=true;}}
  setClipping(planes){for(const m of this.ownedMaterials){m.clippingPlanes=planes;m.needsUpdate=true;}}
- dispose(){for(const b of this.batches)b.mesh.dispose();this.shadows.dispose();for(const m of this.ownedMaterials)m.dispose();for(const m of [this.guide,this.boundary,this.riverBoundary,...this.ruler.children]){m.geometry.dispose();m.material.dispose();}}
+ dispose(){for(const b of this.batches){b.mesh.dispose();if(b.bend)b.mesh.geometry.dispose();}this.shadows.dispose();for(const m of this.ownedMaterials)m.dispose();for(const m of [this.guide,this.boundary,this.riverBoundary,...this.ruler.children]){m.geometry.dispose();m.material.dispose();}}
 }

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-9';
+import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-10';
 import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-9';
 import {checkARSupport} from './preview-loading.js';
 import {readSettings,writeSettings} from './settings.js?v=fish-9';
