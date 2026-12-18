@@ -2,7 +2,7 @@ import * as T from 'three';
 import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-13';
 import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-13';
 import {checkARSupport} from './preview-loading.js';
-import {readSettings,writeSettings} from './settings.js?v=fish-13';
+import {readSettings,writeSettings,heightAtSlider,sliderForHeight,MIN_SCHOOL_HEIGHT,MAX_SCHOOL_HEIGHT} from './settings.js?v=fish-14';
 import {riverWaterLevels} from './river-water.js?v=fish-12';
 import {ViewControls} from './view-controls.js?v=fish-3';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -71,7 +71,7 @@ function appearanceUI(){
  if(fish){fish.visual.scale.setScalar(1);fish.guide.scale.setScalar(1);fish.setOpacity(1-creatureTransparency/100);}
 }
 function movementUI(){const f=factor();$('travel-speed').value=travelExponent;$('travel-speed-value').textContent=pretty(f);$('travel-speed-metric').textContent=Number((.025*f).toPrecision(3))+' m/s';}
-function heightUI(){$('school-height-spread').value=Math.round(heightSpread*100);$('school-height-spread-value').textContent=Math.round(heightSpread*100)+' cm';$('start-height').value=startHeight*100;$('start-height-value').textContent=Number((startHeight*100).toFixed(1))+' cm';applyCrowdAlignment();}
+function heightUI(){$('school-height-spread').value=Math.round(heightSpread*100);$('school-height-spread-value').textContent=Math.round(heightSpread*100)+' cm';$('start-height').value=sliderForHeight(startHeight);$('start-height-metres').value=Number(startHeight.toFixed(3));const heightText=Math.abs(startHeight)<1?Number((startHeight*100).toFixed(1))+' cm':Number(startHeight.toFixed(2))+' m';$('start-height-value').textContent=heightText;$('start-height').setAttribute('aria-valuetext',heightText);applyCrowdAlignment();}
 function distanceUI(){$('ground-distance').value=groundDistance*100;$('ground-distance-value').textContent=Math.round(groundDistance*100)+' cm';}
 function turntableUI(){
  $('turntable-angle').value=turntableAngle;
@@ -301,7 +301,10 @@ async function init(){
  $('swim-depth').oninput=e=>{swimDepth=Number(e.target.value);waterUI();applyCutoff();};
  $('waterline-guide').onchange=e=>{showWaterlineGuide=e.target.checked;applyCutoff();};
  $('waterline-reset').onclick=()=>{waterlineOffset=0;waterUI();applyCutoff();savePreferences();};
- $('start-height').oninput=e=>{startHeight=Number(e.target.value)/100;zeroSticks();heightUI();sync();};
+ const setSchoolHeight=n=>{if(!Number.isFinite(n))return;startHeight=clamp(n,MIN_SCHOOL_HEIGHT,MAX_SCHOOL_HEIGHT);zeroSticks();heightUI();sync();};
+ $('start-height').oninput=e=>setSchoolHeight(heightAtSlider(Number(e.target.value)));
+ $('start-height-metres').onchange=e=>{if(e.target.value===''){heightUI();return;}setSchoolHeight(e.target.valueAsNumber);savePreferences();};
+ for(const b of document.querySelectorAll('[data-start-height]'))b.onclick=()=>{setSchoolHeight(Number(b.dataset.startHeight));savePreferences();};
  $('start').onclick=startAR;$('place').onclick=place;$('quick-place').onclick=place;$('exit').onclick=()=>state.session?.end();$('retable').onclick=resetGround;
  $('ground-method').onchange=e=>{groundMethod=e.target.value;surfaceRay=null;state.candidate=null;overlay.visible=false;placementPrompt();sync();};
  $('ground-distance').oninput=e=>{groundDistance=Number(e.target.value)/100;distanceUI();if(groundMethod==='manual'&&state.placed&&surfaceRay){zeroSticks();discardAnchor();state.epoch++;position.copy(rayPoint(surfaceRay));overlay.position.copy(position);sync();}};
