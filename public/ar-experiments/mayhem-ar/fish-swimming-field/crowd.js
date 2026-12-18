@@ -1,10 +1,17 @@
+export const MIN_FISH_SCALE=.50, MAX_FISH_SCALE=1.50;
+export function fishScale(seed,index){
+ const block=(Math.imul(seed>>>0,2654435761)^Math.imul(Math.floor(index/10)+1,2246822519))>>>0;
+ const bucket=(index*7+block%10)%10;
+ const smallMix=((Math.imul(index+3,1597334677)^(seed>>>0))>>>0)%1000/1000;
+ return MIN_FISH_SCALE+(bucket+.1+smallMix*.8)/10*(MAX_FISH_SCALE-MIN_FISH_SCALE);
+}
 export const MAX_COUNT=100;
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const boundedCount=v=>clamp(Math.round(Number(v)||10),1,MAX_COUNT);
 export function random(seed){let x=seed>>>0;return()=>{x+=0x6D2B79F5;let t=x;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
 export function profile(seed,index){
  const key=(Math.imul(index+1,2654435761)^(seed>>>0))>>>0,r=random(key);
- return{key,index,factor:.9+r()*.2,headWidth:.94+r()*.13,headHeight:.95+r()*.12,earSpan:.9+r()*.19,earTilt:(r()-.5)*.24,hue:r(),phase:r()*Math.PI*2,pace:.29+r()*.21};
+ return{key,index,factor:(r(),fishScale(seed,index)),headWidth:.94+r()*.13,headHeight:.95+r()*.12,earSpan:.9+r()*.19,earTilt:(r()-.5)*.24,hue:r(),phase:r()*Math.PI*2,pace:.29+r()*.21};
 }
 function hexPoints(){const p=[{x:0,z:0}];for(let ring=1;ring<15;ring++){const rows=[];for(let q=-ring;q<=ring;q++)for(let r=-ring;r<=ring;r++)if(Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))===ring)rows.push({x:q+r*.5,z:r*Math.sqrt(3)/2});rows.sort((a,b)=>Math.atan2(a.z,a.x)-Math.atan2(b.z,b.x));p.push(...rows);}return p;}
 const HEX=hexPoints();

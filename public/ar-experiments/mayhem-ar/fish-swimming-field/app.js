@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-3';
+import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-4';
 import {boundedCount} from './crowd.js?v=fish-3';
 import {checkARSupport} from './preview-loading.js';
 import {readSettings,writeSettings} from './settings.js?v=fish-3';
@@ -61,7 +61,7 @@ function sync(){
  if(fish)fish.guide.visible=!viewControls?.clean&&active&&state.tracking&&!state.placed&&!!state.candidate;
 }
 function appearanceUI(){
- $('creature-size').value=creatureSize*100;$('creature-size-value').textContent=Math.round(creatureSize*100)+'%';$('creature-height').textContent='About '+Math.round(39*creatureSize)+' cm long at this size.';
+ $('creature-size').value=creatureSize*100;$('creature-size-value').textContent=Math.round(creatureSize*100)+'%';$('creature-height').textContent='Sizes vary by fish, roughly '+Math.round(18*creatureSize)+'–'+Math.round(55*creatureSize)+' cm long at this scale.';
  $('model-exposure').value=exposureEV;$('model-exposure-value').textContent=(exposureEV>0?'+':'')+exposureEV.toFixed(1)+' EV';
  $('creature-transparency').value=creatureTransparency;$('creature-transparency-value').textContent=Math.round(creatureTransparency)+'%';
  if(renderer)renderer.toneMappingExposure=.9*2**exposureEV;
