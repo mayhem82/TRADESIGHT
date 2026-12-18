@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-11';
-import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-9';
+import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-13';
+import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-13';
 import {checkARSupport} from './preview-loading.js';
-import {readSettings,writeSettings} from './settings.js?v=fish-12';
+import {readSettings,writeSettings} from './settings.js?v=fish-13';
 import {riverWaterLevels} from './river-water.js?v=fish-12';
 import {ViewControls} from './view-controls.js?v=fish-3';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -19,7 +19,7 @@ let underwater=prefs.underwater,waterlineOffset=prefs.waterlineOffset,swimDepth=
 const underwaterActive=()=>shape==='river'&&underwater;
 let position=new T.Vector3(),crowdOffset=new T.Vector3(),yaw=0,crowdYaw=0,stickTarget='crowd',swarmMode=false,stickMove=[0,0],stickTurn=[0,0],groupMoved=false;
 let surfaceRay=null,surfaceTap=null,drag=null,previewYaw=.34,lastSyncKey='';
-const cameraPoint=new T.Vector3();
+const cameraPoint=new T.Vector3(),fishFrustum=new T.Frustum(),fishView=new T.Matrix4(),fishProjection=new T.Matrix4(),fishClip=new T.Matrix4();
 const pads=[],UP=new T.Vector3(0,1,0),cutoffPlane=new T.Plane(UP.clone(),0),waterPlane=new T.Plane(UP.clone().negate(),0),savedSize=new T.Vector2();
 const note=text=>{if($('status').textContent!==text)$('status').textContent=text;};
 const track=text=>{if($('tracking').textContent!==text)$('tracking').textContent=text;};
@@ -128,7 +128,7 @@ function restartRoaming(){if(!canView())return;zeroSticks();fish.restart();playi
 function refreshFloor(){if(!floor||!fish)return;const s=fish.sim,river=s.shape==='river',r=fish.bounds.radius+.15,w=river?s.halfWidth*2+.16:r*2,l=river?s.halfLength*2+.16:r*2;floor.children[0].geometry.dispose();floor.children[0].geometry=river?new T.PlaneGeometry(w,l):new T.CircleGeometry(r,96);floor.children[1].geometry.dispose();floor.children[1].geometry=new T.RingGeometry(r,r+.005,96);floor.children[1].visible=!river;groundTexture().repeat.set(w,l);}
 function configureField(){zeroSticks();buildCrowd();if(!state.session)previewZoom=amount===1?.48:1;fieldUI();sync();savePreferences();note(amount+' individual fish. The field leaves room for their full movement.');}
 function buildCrowd(){
- if(fish&&fish.seed===fieldSeed&&fish.species===species)fish.configure({count:amount,size:creatureSize,spread:spacing,shape,riverWidth,riverLength});
+ if(fish&&fish.seed===fieldSeed&&fish.species===species&&fish.largeSchool===(amount>300))fish.configure({count:amount,size:creatureSize,spread:spacing,shape,riverWidth,riverLength});
  else{if(fish){overlay.remove(fish.root);fish.dispose();}fish=new FishField({count:amount,seed:fieldSeed,size:creatureSize,spread:spacing,species,heightSpread,shape,riverWidth,riverLength});overlay.add(fish.root);}
  applyCrowdAlignment();turntableUI();rulerUI();appearanceUI();fish.riverBoundary.material.color.setHex(underwaterActive()?0x72ddff:0xb8d995);cutoffUI();refreshFloor();motionUI();lastSyncKey='';
 }
@@ -249,7 +249,19 @@ function render(time,frame){
   floor.position.set(travelX,underwaterActive()?target-h:0,travelZ);
   groundTexture().offset.set(travelX,-travelZ);
  }
- if(advance){moveWithSticks(dt);steerSwarm();}fish.update(advance&&!document.hidden?dt:0,roamSpeed,playing&&advance&&!document.hidden);applyCutoff();scene.updateMatrixWorld(true);renderer.render(scene,camera);
+ if(advance){moveWithSticks(dt);steerSwarm();}
+ applyCutoff();
+ let frustum=null;
+ if(fish.largeSchool){
+  if(state.session&&lastView&&lastProjection){
+   // Widen the mobile camera volume slightly to keep peripheral/stereo fish.
+   fishProjection.fromArray(lastProjection);fishProjection.elements[0]*=.86;fishProjection.elements[5]*=.86;
+   frustum=fishFrustum.setFromProjectionMatrix(fishClip.multiplyMatrices(fishProjection,fishView.fromArray(lastView).invert()));
+  }else if(!state.session){
+   camera.updateMatrixWorld();frustum=fishFrustum.setFromProjectionMatrix(fishClip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  }
+ }
+ fish.update(advance&&!document.hidden?dt:0,roamSpeed,playing&&advance&&!document.hidden,frustum);applyCutoff();scene.updateMatrixWorld(true);renderer.render(scene,camera);
 }
 async function init(){
  renderer=new T.WebGLRenderer({alpha:true,antialias:true});renderer.setClearColor(0x132820,1);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.9;renderer.localClippingEnabled=true;renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');$('viewport').append(renderer.domElement);

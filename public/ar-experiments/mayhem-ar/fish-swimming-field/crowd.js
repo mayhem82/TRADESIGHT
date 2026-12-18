@@ -5,7 +5,7 @@ export function fishScale(seed,index){
  const smallMix=((Math.imul(index+3,1597334677)^(seed>>>0))>>>0)%1000/1000;
  return MIN_FISH_SCALE+(bucket+.1+smallMix*.8)/10*(MAX_FISH_SCALE-MIN_FISH_SCALE);
 }
-export const MAX_COUNT=300;
+export const MAX_COUNT=1000;
 export const MIN_FIELD_SPREAD=.5, MAX_FIELD_SPREAD=20;
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const boundedCount=v=>clamp(Math.round(Number(v)||10),1,MAX_COUNT);
@@ -112,6 +112,6 @@ export class Crowd{
   }
   this.cells=null;
  }
- update(dt,speed=1){this.accumulator+=Math.min(.1,Math.max(0,dt));while(this.accumulator>=1/60){this.step(1/60,speed);this.accumulator-=1/60;}}
+ update(dt,speed=1){this.accumulator+=Math.min(.1,Math.max(0,dt));const step=this.agents.length>300?1/30:1/60;while(this.accumulator>=step){this.step(step,speed);this.accumulator-=step;}}
  clearance(){let min=Infinity;for(let i=0;i<this.agents.length;i++)for(let j=0;j<i;j++){const a=this.agents[i],b=this.agents[j];min=Math.min(min,Math.hypot(a.x-b.x,a.z-b.z)-a.radius-b.radius);}return min;}
 }

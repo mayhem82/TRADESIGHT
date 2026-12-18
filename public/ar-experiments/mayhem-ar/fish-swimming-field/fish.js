@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {Crowd,MAX_COUNT,profile,clamp,MAX_FISH_SCALE} from './crowd.js?v=fish-9';
-import {fishBody,fishMaterials,attachSwimShader,bendOffset,bendSlope} from './fish-skin.js?v=fish-11';
+import {Crowd,MAX_COUNT,profile,clamp,MAX_FISH_SCALE} from './crowd.js?v=fish-13';
+import {fishBody,fishMaterials,attachSwimShader,bendOffset,bendSlope} from './fish-skin.js?v=fish-13';
 let materials,geometry,grass,shadowTexture;
 export const groundTexture=()=>grass;
 const group=(parent,x=0,y=0,z=0)=>{const o=new T.Group();o.position.set(x,y,z);parent?.add(o);return o;};
@@ -13,6 +13,7 @@ export async function loadFishTextures(renderer,photoLoader){
  const shadow=document.createElement('canvas');shadow.width=shadow.height=64;const sx=shadow.getContext('2d'),grad=sx.createRadialGradient(32,32,3,32,32,31);grad.addColorStop(0,'rgba(0,0,0,.32)');grad.addColorStop(1,'rgba(0,0,0,0)');sx.fillStyle=grad;sx.fillRect(0,0,64,64);shadowTexture=new T.CanvasTexture(shadow);
  materials=await fishMaterials(renderer,photoLoader);
  geometry={perchBody:fishBody(true),bassBody:fishBody(false),sphere:new T.SphereGeometry(1,16,10),bassTail:fin([[0,.012],[.030,.025],[.066,.059],[.061,.028],[.041,0],[.061,-.030],[.066,-.057],[.028,-.023],[0,-.012]]).rotateY(Math.PI/2),perchTail:fin([[0,.013],[.024,.028],[.050,.046],[.064,.043],[.068,.026],[.068,-.027],[.064,-.043],[.051,-.046],[.024,-.027],[0,-.013]]).rotateY(Math.PI/2),spines:fin([[0,0],[.014,.049],[.022,.041],[.031,.063],[.039,.048],[.049,.064],[.057,.044],[.068,.054],[.075,.036],[.088,.042],[.101,0]]).rotateY(Math.PI/2),dorsal:fin([[0,0],[.021,.063],[.053,.054],[.092,0]]).rotateY(Math.PI/2),pectoral:fin([[0,0],[.025,-.025],[.058,-.065],[.057,-.015]]).rotateX(Math.PI/2),shadow:new T.PlaneGeometry(1,1)};
+ geometry.largePerchBody=fishBody(true,{segments:14,steps:1});geometry.largeBassBody=fishBody(false,{segments:14,steps:1});geometry.largeEye=new T.SphereGeometry(1,8,6);
  geometry.anal=geometry.dorsal.clone().rotateZ(Math.PI);geometry.pectoralLeft=geometry.pectoral.clone().rotateZ(Math.PI);
 }
 export const schoolSpecies=(mode,index)=>mode==='mixed'?(index%2?'bass':'perch'):mode;
@@ -56,7 +57,7 @@ export function poseRig(rig,a,time,size,heightSpread=0){
 }
 export class FishField{
  constructor({count,seed,size=1,spread=1,species='mixed',heightSpread=.9,shape='circle',riverWidth=3,riverLength=20}){
-  this.seed=seed;this.species=species;this.heightSpread=clamp(heightSpread,0,2.5);this.root=new T.Group();this.layoutRoot=new T.Group();this.root.add(this.layoutRoot);this.visual=new T.Group();this.layoutRoot.add(this.visual);this.rigs=Array.from({length:MAX_COUNT},(_,i)=>createRig(profile(seed,i),schoolSpecies(species,i)));this.sim=new Crowd({count,seed,size,spread,shape,riverWidth,riverLength});this.batches=[];this.ownedMaterials=[];this.boundaryVisible=false;this.rulerVisible=false;
+  this.seed=seed;this.species=species;this.heightSpread=clamp(heightSpread,0,2.5);this.root=new T.Group();this.layoutRoot=new T.Group();this.root.add(this.layoutRoot);this.visual=new T.Group();this.layoutRoot.add(this.visual);this.largeSchool=count>300;this.capacity=this.largeSchool?MAX_COUNT:300;this.rigs=Array.from({length:this.capacity},(_,i)=>createRig(profile(seed,i),schoolSpecies(species,i)));this.sim=new Crowd({count,seed,size,spread,shape,riverWidth,riverLength});this.batches=[];this.ownedMaterials=[];this.boundaryVisible=false;this.rulerVisible=false;
   this.byKey=new Map();
   const counts={perch:0,bass:0};
   for(const rig of this.rigs)rig.instanceIndex=counts[rig.species]++;
@@ -66,7 +67,8 @@ export class FishField{
    for(const [key,per] of Object.entries(rig.slots)){
     const part=rig.parts.find(p=>p.key===key),mat=materials[species][part.material].clone();mat.userData.baseOpacity=mat.opacity;this.ownedMaterials.push(mat);
     const isBody=part.material==='body';
-    const geo=isBody?part.geometry.clone():part.geometry;
+    const base=this.largeSchool?(isBody?(species==='perch'?geometry.largePerchBody:geometry.largeBassBody):part.key.startsWith('sphere:')?geometry.largeEye:part.geometry):part.geometry;
+    const geo=isBody?base.clone():base;
     const bend=isBody?new T.InstancedBufferAttribute(new Float32Array(counts[species]*per),1).setUsage(T.DynamicDrawUsage):null;
     if(bend){geo.setAttribute('swimBend',bend);attachSwimShader(mat);}
     const mesh=new T.InstancedMesh(geo,mat,counts[species]*per);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.name=species+':'+key;this.visual.add(mesh);
@@ -75,12 +77,12 @@ export class FishField{
   }
   for(const rig of this.rigs){const value=.84+rig.profile.hue*.16,tint=new T.Color(value,value,value);for(const part of rig.parts){const b=this.byKey.get(rig.species+':'+part.key);b.mesh.setColorAt(rig.instanceIndex*b.per+part.slot,tint);}}
   for(const b of this.batches)b.mesh.instanceColor.needsUpdate=true;
-  const shadowMat=new T.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,opacity:.6});shadowMat.userData.baseOpacity=.6;this.ownedMaterials.push(shadowMat);this.shadows=new T.InstancedMesh(geometry.shadow,shadowMat,MAX_COUNT);this.shadows.frustumCulled=false;this.visual.add(this.shadows);
+  const shadowMat=new T.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,opacity:.6});shadowMat.userData.baseOpacity=.6;this.ownedMaterials.push(shadowMat);this.shadows=new T.InstancedMesh(geometry.shadow,shadowMat,this.capacity);this.shadows.frustumCulled=false;this.visual.add(this.shadows);
   this.guide=new T.Mesh(new T.RingGeometry(.10,.105,40),new T.MeshBasicMaterial({color:0xcde9ad,side:T.DoubleSide,depthTest:false}));this.guide.rotation.x=-Math.PI/2;this.guide.visible=false;this.root.add(this.guide);
   this.boundary=new T.Mesh(new T.TorusGeometry(1,.002,4,96),new T.MeshBasicMaterial({color:0x93b778,transparent:true,opacity:.65}));this.boundary.rotation.x=Math.PI/2;this.boundary.visible=false;this.layoutRoot.add(this.boundary);
   this.riverBoundary=new T.LineLoop(new T.BufferGeometry().setFromPoints([new T.Vector3(-1,0,-1),new T.Vector3(1,0,-1),new T.Vector3(1,0,1),new T.Vector3(-1,0,1)]),new T.LineBasicMaterial({color:0xb8d995,transparent:true,opacity:.9}));this.riverBoundary.visible=false;this.layoutRoot.add(this.riverBoundary);
   this.ruler=new T.Group();this.ruler.visible=false;this.ruler.userData.lengthMetres=1;this.layoutRoot.add(this.ruler);const rulerMat=new T.MeshBasicMaterial({color:0xe4d398});for(let i=-1;i<=10;i++){const m=new T.Mesh(new T.BoxGeometry(i===-1?1:.002,.003,i===-1?.008:i%5===0?.05:.025),rulerMat);m.position.set(i===-1?.5:i/10,0,i===-1?0:.01);this.ruler.add(m);}
-  this.shadowPose=new T.Object3D();this.configure({count,size,spread,shape,riverWidth,riverLength});
+  this.shadowPose=new T.Object3D();this.renderSphere=new T.Sphere();this.renderColour=new T.Color();this.configure({count,size,spread,shape,riverWidth,riverLength});
  }
  configure({count,size,spread,shape,riverWidth,riverLength}){this.sim.configure({count,size,spread,shape,riverWidth,riverLength});this.updateBounds();this.showBoundary(this.boundaryVisible);const counts={perch:0,bass:0};for(let i=0;i<this.sim.agents.length;i++)counts[this.rigs[i].species]++;for(const b of this.batches)b.mesh.count=counts[b.species]*b.per;this.shadows.count=this.sim.agents.length;this.update(0,1,false);}
  updateBounds(){const base=this.sim.radius+.25*this.sim.size;this.bounds={radius:this.rulerVisible?Math.hypot(base+.10,.6):Math.max(.4,base),height:.43*this.sim.size*MAX_FISH_SCALE+this.heightSpread};this.boundary.scale.setScalar(this.sim.radius);this.boundary.position.y=.002;this.riverBoundary.scale.set(this.sim.halfWidth??1,1,this.sim.halfLength??1);this.ruler.position.set(-.5,.003,base+.05);}
@@ -90,18 +92,25 @@ export class FishField{
  setHeading(radians){this.layoutRoot.rotation.y=radians;}
  showBoundary(visible){const river=this.sim.shape==='river';this.boundary.visible=visible&&!river;this.riverBoundary.visible=visible&&river;}
  restart(){this.sim.time=0;this.sim.resetPositions();this.updateBounds();this.update(0,1,false);}
- update(dt,speed,playing=true){
+ update(dt,speed,playing=true,frustum=null){
   if(playing)this.sim.update(dt,speed);
   const {travelX,travelZ}=this.sim;
   this.layoutRoot.position.set(travelX,0,travelZ);
   this.riverBoundary.position.y=.003;
   this.ruler.position.x=-.5;this.ruler.position.z=this.sim.shape==='river'?Math.min(1,this.sim.halfLength):this.sim.radius+.25*this.sim.size+.05;
+
+  if(frustum)this.visual.updateWorldMatrix(true,false);
+  const visible={perch:0,bass:0};
+  let shadowIndex=0;
   for(let i=0;i<this.sim.agents.length;i++){
-   const a=this.sim.agents[i],rig=this.rigs[i];poseRig(rig,a,this.sim.time,this.sim.size,this.heightSpread);
-   for(const part of rig.parts){const batch=this.byKey.get(rig.species+':'+part.key);const index=rig.instanceIndex*batch.per+part.slot;batch.mesh.setMatrixAt(index,part.node.matrixWorld);batch.bend?.setX(index,rig.bend);}
-   const o=this.shadowPose;o.position.set(a.x,.0007,a.z);o.rotation.set(-Math.PI/2,0,-a.yaw);o.scale.set(.14*this.sim.size*a.factor,.37*this.sim.size*a.factor,1);o.updateMatrix();this.shadows.setMatrixAt(i,o.matrix);
+   const a=this.sim.agents[i],rig=this.rigs[i];
+   if(frustum){const sphere=this.renderSphere;sphere.center.set(a.x,.25*this.sim.size+this.heightSpread/2,a.z).applyMatrix4(this.visual.matrixWorld);sphere.radius=.65*this.sim.size+this.heightSpread/2;if(!frustum.intersectsSphere(sphere))continue;}
+   poseRig(rig,a,this.sim.time,this.sim.size,this.heightSpread);
+   const slot=visible[rig.species]++,value=.84+rig.profile.hue*.16;
+   for(const part of rig.parts){const batch=this.byKey.get(rig.species+':'+part.key);const index=slot*batch.per+part.slot;batch.mesh.setMatrixAt(index,part.node.matrixWorld);batch.bend?.setX(index,rig.bend);if(this.largeSchool)batch.mesh.setColorAt(index,this.renderColour.setRGB(value,value,value));}
+   if(this.shadows.visible){const o=this.shadowPose;o.position.set(a.x,.0007,a.z);o.rotation.set(-Math.PI/2,0,-a.yaw);o.scale.set(.14*this.sim.size*a.factor,.37*this.sim.size*a.factor,1);o.updateMatrix();this.shadows.setMatrixAt(shadowIndex++,o.matrix);}
   }
-  for(const b of this.batches){b.mesh.instanceMatrix.needsUpdate=true;if(b.bend)b.bend.needsUpdate=true;}this.shadows.instanceMatrix.needsUpdate=true;
+  for(const b of this.batches){b.mesh.count=visible[b.species]*b.per;b.mesh.instanceMatrix.needsUpdate=true;if(b.bend)b.bend.needsUpdate=true;if(this.largeSchool)b.mesh.instanceColor.needsUpdate=true;}this.shadows.count=shadowIndex;this.shadows.instanceMatrix.needsUpdate=true;
  }
  setOpacity(opacity){for(const m of this.ownedMaterials){m.opacity=m.userData.baseOpacity*opacity;m.transparent=m.opacity<1;m.depthWrite=!m.transparent;m.needsUpdate=true;}}
  setClipping(planes){for(const m of this.ownedMaterials){m.clippingPlanes=planes;m.needsUpdate=true;}}

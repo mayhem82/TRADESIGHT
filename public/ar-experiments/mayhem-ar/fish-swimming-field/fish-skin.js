@@ -1,10 +1,10 @@
 import * as T from 'three';
-export function fishBody(gold){
+export function fishBody(gold,{segments=28,steps=3}={}){
  // Longitudinal cross sections: tail wrist, flank, gill, then snout.
  const stations=gold?
  [[-.164,.006,.009,-.004],[-.146,.009,.014,-.004],[-.113,.010,.020,-.004],[-.087,.023,.037,-.001],[-.055,.038,.058,.001],[-.016,.049,.073,.004],[.028,.049,.074,.007],[.060,.043,.060,.003],[.088,.033,.046,-.005],[.108,.027,.033,-.012],[.130,.020,.019,-.017],[.151,.005,.008,-.024]]:
  [[-.164,.0045,.008,-.004],[-.146,.007,.013,-.004],[-.110,.008,.017,-.004],[-.080,.017,.030,0],[-.048,.031,.045,.002],[-.011,.042,.057,.005],[.032,.043,.061,.007],[.065,.038,.050,.004],[.092,.029,.038,0],[.114,.022,.027,-.007],[.134,.015,.016,-.012],[.151,.004,.006,-.017]];
- const positions=[],uv=[],ix=[],n=28,steps=3;
+ const positions=[],uv=[],ix=[],n=segments;
  const interp=(a,b,t)=>a+(b-a)*t;
  for(let k=0;k<=(stations.length-1)*steps;k++){
   const j=Math.min(stations.length-2,Math.floor(k/steps)),t=k/steps-j,p=stations[j].map((v,i)=>interp(v,stations[j+1][i],t));
