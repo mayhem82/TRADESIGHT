@@ -1,17 +1,17 @@
 import * as T from 'three';
 import {Crowd,MAX_COUNT,profile,clamp,MAX_FISH_SCALE} from './crowd.js?v=fish-9';
-import {fishBody,fishMaterials,attachSwimShader,bendOffset,bendSlope} from './fish-skin.js?v=fish-10';
+import {fishBody,fishMaterials,attachSwimShader,bendOffset,bendSlope} from './fish-skin.js?v=fish-11';
 let materials,geometry,grass,shadowTexture;
 export const groundTexture=()=>grass;
 const group=(parent,x=0,y=0,z=0)=>{const o=new T.Group();o.position.set(x,y,z);parent?.add(o);return o;};
 function fin(points){const s=new T.Shape();points.forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();const g=new T.ShapeGeometry(s),uv=g.getAttribute('uv');g.computeBoundingBox();const b=g.boundingBox;for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)-b.min.x)/(b.max.x-b.min.x),(uv.getY(i)-b.min.y)/(b.max.y-b.min.y));return g;}
-export async function loadFishTextures(renderer){
+export async function loadFishTextures(renderer,photoLoader){
  const floor=document.createElement('canvas');floor.width=floor.height=256;const c=floor.getContext('2d');
  c.fillStyle='#526c61';c.fillRect(0,0,256,256);
  for(let i=0;i<4100;i++){const x=((i*853)%65521)%256,y=((i*1999)%32749)%256;c.fillStyle=i%3?'#83917a40':'#263f3845';c.fillRect(x,y,1+i%3,1+i%2);}
  grass=new T.CanvasTexture(floor);grass.colorSpace=T.SRGBColorSpace;grass.wrapS=grass.wrapT=T.RepeatWrapping;grass.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  const shadow=document.createElement('canvas');shadow.width=shadow.height=64;const sx=shadow.getContext('2d'),grad=sx.createRadialGradient(32,32,3,32,32,31);grad.addColorStop(0,'rgba(0,0,0,.32)');grad.addColorStop(1,'rgba(0,0,0,0)');sx.fillStyle=grad;sx.fillRect(0,0,64,64);shadowTexture=new T.CanvasTexture(shadow);
- materials=fishMaterials(renderer);
+ materials=await fishMaterials(renderer,photoLoader);
  geometry={perchBody:fishBody(true),bassBody:fishBody(false),sphere:new T.SphereGeometry(1,16,10),bassTail:fin([[0,.012],[.030,.025],[.066,.059],[.061,.028],[.041,0],[.061,-.030],[.066,-.057],[.028,-.023],[0,-.012]]).rotateY(Math.PI/2),perchTail:fin([[0,.013],[.024,.028],[.050,.046],[.064,.043],[.068,.026],[.068,-.027],[.064,-.043],[.051,-.046],[.024,-.027],[0,-.013]]).rotateY(Math.PI/2),spines:fin([[0,0],[.014,.049],[.022,.041],[.031,.063],[.039,.048],[.049,.064],[.057,.044],[.068,.054],[.075,.036],[.088,.042],[.101,0]]).rotateY(Math.PI/2),dorsal:fin([[0,0],[.021,.063],[.053,.054],[.092,0]]).rotateY(Math.PI/2),pectoral:fin([[0,0],[.025,-.025],[.058,-.065],[.057,-.015]]).rotateX(Math.PI/2),shadow:new T.PlaneGeometry(1,1)};
  geometry.anal=geometry.dorsal.clone().rotateZ(Math.PI);geometry.pectoralLeft=geometry.pectoral.clone().rotateZ(Math.PI);
 }
