@@ -17,7 +17,7 @@ export function profile(seed,index){
 function hexPoints(){const p=[{x:0,z:0}];for(let ring=1;ring<36;ring++){const rows=[];for(let q=-ring;q<=ring;q++)for(let r=-ring;r<=ring;r++)if(Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))===ring)rows.push({x:q+r*.5,z:r*Math.sqrt(3)/2});rows.sort((a,b)=>Math.atan2(a.z,a.x)-Math.atan2(b.z,b.x));p.push(...rows);}return p;}
 const HEX=hexPoints();
 export class Crowd{
- constructor({count=10,seed=20261216,size=1,spread=1}={}){this.seed=seed;this.size=size;this.spread=0;this.agents=[];this.time=0;this.steps=0;this.accumulator=0;this.radius=0;this.travelX=0;this.travelZ=0;this.driveX=0;this.driveZ=0;this.setSteering(0,0);this.configure({count,size,spread});}
+ constructor({count=10,seed=20261216,size=1,spread=1,shape='circle',riverWidth=3,riverLength=20}={}){this.seed=seed;this.size=size;this.spread=0;this.agents=[];this.time=0;this.steps=0;this.accumulator=0;this.radius=0;this.travelX=0;this.travelZ=0;this.driveX=0;this.driveZ=0;this.setSteering(0,0);this.configure({count,size,spread,shape,riverWidth,riverLength});}
  get gap(){return .025*this.size;}
  clearAt(x,z,radius,ignore=-1){for(const a of this.nearby(x,z,x,z,radius+.24*this.size*MAX_FISH_SCALE+this.gap+.001*this.size)){if(a.index===ignore)continue;const d=radius+a.radius+this.gap+.001*this.size;if((x-a.x)**2+(z-a.z)**2<d*d)return false;}return true;}
  positionFor(a,spread=this.spread){
@@ -27,18 +27,39 @@ export class Crowd{
   let radius=Math.max(1,...this.agents.map(b=>Math.hypot(b.x,b.z)+b.radius))+a.radius+this.gap+.02*this.size;
   a.x=Math.cos(angle+a.index)*radius;a.z=Math.sin(angle+a.index)*radius;
  }
- configure({count=this.agents.length||10,size=this.size,spread=this.spread}){
-  count=boundedCount(count);size=clamp(size,.1,5);spread=clamp(spread,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD);const ratio=size/this.size,relayout=spread!==this.spread||count!==this.agents.length;
+ configure({count=this.agents.length||10,size=this.size,spread=this.spread,shape=this.shape,riverWidth=this.riverWidth,riverLength=this.riverLength}){
+  count=boundedCount(count);size=clamp(size,.1,5);spread=clamp(spread,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD);shape=shape==='river'?'river':'circle';riverWidth=clamp(riverWidth,.5,80);riverLength=clamp(riverLength,1,400);const ratio=size/this.size,relayout=spread!==this.spread||count!==this.agents.length||shape!==this.shape||shape==='river'&&(riverWidth!==this.riverWidth||riverLength!==this.riverLength||ratio!==1);
   if(ratio!==1){for(const a of this.agents){a.x*=ratio;a.z*=ratio;a.tx*=ratio;a.tz*=ratio;a.radius*=ratio;a.vx*=ratio;a.vz*=ratio;}this.radius*=ratio;}
-  this.size=size;this.spread=spread;
+  this.size=size;this.spread=spread;this.shape=shape;this.riverWidth=riverWidth;this.riverLength=riverLength;
   this.agents.length=Math.min(count,this.agents.length);
   while(this.agents.length<count){const p=profile(this.seed,this.agents.length),rng=random(p.key+119),a={...p,rng,radius:.24*size*p.factor,x:0,z:0,vx:0,vz:0,yaw:rng()*Math.PI*2,phase:p.phase,stride:0,timer:0,tx:0,tz:0};this.agents.push(a);}
   this.radius=Math.max(this.radius,.45*Math.sqrt(count)*size*spread,...this.agents.map(a=>Math.hypot(a.x,a.z)+a.radius+.08*size));
   if(relayout){const {travelX,travelZ}=this;this.resetPositions();this.travelX=travelX;this.travelZ=travelZ;}else for(const a of this.agents)if(!a.timer)this.target(a);
  }
  setSteering(x=0,z=0){const n=Math.max(1,Math.hypot(x,z));this.steerX=x/n;this.steerZ=z/n;}
- resetPositions(){this.travelX=this.travelZ=this.driveX=this.driveZ=0;this.setSteering();const agents=this.agents;this.agents=[];this.prepareGrid();const expansion=1+(this.spread-MIN_FIELD_SPREAD)*.8;this.radius=.45*Math.sqrt(agents.length)*this.size*this.spread;for(const a of agents){a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;this.positionFor(a,MIN_FIELD_SPREAD);a.vx=a.vz=0;a.timer=0;this.agents.push(a);this.indexAgent(a);}this.cells=null;for(const a of this.agents){a.x*=expansion;a.z*=expansion;this.radius=Math.max(this.radius,Math.hypot(a.x,a.z)+a.radius+.08*this.size);}for(const a of this.agents)this.target(a);this.accumulator=0;}
- target(a){const angle=a.rng()*Math.PI*2,r=Math.sqrt(a.rng())*Math.max(0,this.radius-a.radius-.08*this.size);a.tx=Math.cos(angle)*r;a.tz=Math.sin(angle)*r;a.timer=.8+a.rng()*2.8;}
+ resetPositions(){this.travelX=this.travelZ=this.driveX=this.driveZ=0;this.setSteering();if(this.shape==='river'){this.layoutRiver();return;}const agents=this.agents;this.agents=[];this.prepareGrid();const expansion=1+(this.spread-MIN_FIELD_SPREAD)*.8;this.radius=.45*Math.sqrt(agents.length)*this.size*this.spread;for(const a of agents){a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;this.positionFor(a,MIN_FIELD_SPREAD);a.vx=a.vz=0;a.timer=0;this.agents.push(a);this.indexAgent(a);}this.cells=null;for(const a of this.agents){a.x*=expansion;a.z*=expansion;this.radius=Math.max(this.radius,Math.hypot(a.x,a.z)+a.radius+.08*this.size);}for(const a of this.agents)this.target(a);this.accumulator=0;}
+ layoutRiver(){
+  const size=this.size,n=this.agents.length,edge=(.24*MAX_FISH_SCALE+.04)*size,pitch=.77*size;
+  const width=Math.max(this.riverWidth,2*edge+.04*size);
+  const cols=Math.min(n,Math.max(1,Math.floor((width-2*edge)/pitch+1e-9)+1)),rows=Math.ceil(n/cols);
+  const length=Math.max(this.riverLength,(rows-1)*pitch+2*edge+.04*size);
+  this.halfWidth=width/2;this.halfLength=length/2;this.radius=Math.hypot(this.halfWidth,this.halfLength);this.accumulator=0;
+  const dz=rows>1?(length-2*edge)/(rows-1):0;
+  for(const a of this.agents){
+   const row=Math.floor(a.index/cols),col=a.index%cols,inRow=Math.min(cols,n-row*cols);
+   const dx=inRow>1?(width-2*edge)/(inRow-1):0;
+   a.x=(col-(inRow-1)/2)*dx;a.z=(row-(rows-1)/2)*dz;
+   a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;a.vx=a.vz=0;
+   this.target(a);
+  }
+ }
+ target(a){
+  if(this.shape==='river'){
+   const edge=a.radius+.04*this.size;
+   a.tx=(a.rng()*2-1)*(this.halfWidth-edge);a.tz=(a.rng()*2-1)*(this.halfLength-edge);
+   a.timer=.8+a.rng()*2.8;return;
+  }
+  const angle=a.rng()*Math.PI*2,r=Math.sqrt(a.rng())*Math.max(0,this.radius-a.radius-.08*this.size);a.tx=Math.cos(angle)*r;a.tz=Math.sin(angle)*r;a.timer=.8+a.rng()*2.8;}
  // A local grid gives the same collision checks without scanning the whole school.
  prepareGrid(){this.cellSize=this.size;this.cells=new Map();for(const a of this.agents)this.indexAgent(a);}
  indexAgent(a){const x=Math.floor(a.x/this.cellSize),z=Math.floor(a.z/this.cellSize),k=x+':'+z;if(a.cell===k&&this.cells.get(k)?.has(a))return;this.cells.get(a.cell)?.delete(a);if(!this.cells.has(k))this.cells.set(k,new Set());this.cells.get(k).add(a);a.cell=k;}
@@ -58,16 +79,21 @@ export class Crowd{
   }
   const safe=Math.max(0,t-(hit?.00002:0));return{x:x+dx*safe,z:z+dz*safe,hit};
  }
+ project(a,x,z){
+  const edge=a.radius+.001*this.size;
+  if(this.shape==='river')return [clamp(x,edge-this.halfWidth,this.halfWidth-edge),clamp(z,edge-this.halfLength,this.halfLength-edge)];
+  const limit=this.radius-edge,d=Math.hypot(x,z);return d>limit?[x*limit/d,z*limit/d]:[x,z];
+ }
  move(a,dx,dz){
-  let ex=a.x+dx,ez=a.z+dz,limit=this.radius-a.radius-.001*this.size,d=Math.hypot(ex,ez);if(d>limit){ex*=limit/d;ez*=limit/d;}dx=ex-a.x;dz=ez-a.z;
+  let [ex,ez]=this.project(a,a.x+dx,a.z+dz);dx=ex-a.x;dz=ez-a.z;
   const first=this.sweep(a,a.x,a.z,dx,dz);if(!first.hit)return first;
   const nx=first.x-first.hit.x,nz=first.z-first.hit.z,n=Math.hypot(nx,nz)||1,ux=nx/n,uz=nz/n;
   let sx=ex-first.x,sz=ez-first.z,dot=sx*ux+sz*uz;if(dot<0){sx-=ux*dot;sz-=uz*dot;}
-  ex=first.x+sx;ez=first.z+sz;d=Math.hypot(ex,ez);if(d>limit){ex*=limit/d;ez*=limit/d;}
+  [ex,ez]=this.project(a,first.x+sx,first.z+sz);
   return this.sweep(a,first.x,first.z,ex-first.x,ez-first.z);
  }
  step(dt,speed){
-  const steerEase=Math.min(1,dt*6),maxDrive=.68*this.size*speed;
+  const river=this.shape==='river',steerEase=Math.min(1,dt*6),maxDrive=river?0:.68*this.size*speed;
   this.driveX+=(this.steerX*maxDrive-this.driveX)*steerEase;
   this.driveZ+=(this.steerZ*maxDrive-this.driveZ)*steerEase;
   const travelX=this.driveX*dt,travelZ=this.driveZ*dt;
@@ -76,6 +102,7 @@ export class Crowd{
   for(let k=0;k<n;k++){
    const a=this.agents[(start+k)%n];a.timer-=dt*speed;if(a.timer<=0||Math.hypot(a.tx-a.x,a.tz-a.z)<.10*this.size)this.target(a);
    let dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz)||1;dx/=d;dz/=d;
+   if(river){dx+=this.steerX*1.4;dz+=this.steerZ*1.4;}
    for(const b of this.nearby(a.x,a.z,a.x,a.z,a.radius+.24*this.size*MAX_FISH_SCALE+.35*this.size)){if(a===b)continue;const x=a.x-b.x,z=a.z-b.z,length=Math.hypot(x,z),reach=a.radius+b.radius+.35*this.size;if(length>0&&length<reach){const f=(1-length/reach)**2*2;dx+=x/length*f;dz+=z/length*f;}}
    d=Math.hypot(dx,dz)||1;const pace=a.pace*this.size*speed,blend=Math.min(1,dt*7);a.vx+=(dx/d*pace-a.vx)*blend;a.vz+=(dz/d*pace-a.vz)*blend;
    const oldX=a.x,oldZ=a.z,p=this.move(a,a.vx*dt,a.vz*dt);a.x=p.x;a.z=p.z;this.indexAgent(a);
