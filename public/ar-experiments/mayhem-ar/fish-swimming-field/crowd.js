@@ -17,18 +17,18 @@ export function profile(seed,index){
 function hexPoints(){const p=[{x:0,z:0}];for(let ring=1;ring<15;ring++){const rows=[];for(let q=-ring;q<=ring;q++)for(let r=-ring;r<=ring;r++)if(Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))===ring)rows.push({x:q+r*.5,z:r*Math.sqrt(3)/2});rows.sort((a,b)=>Math.atan2(a.z,a.x)-Math.atan2(b.z,b.x));p.push(...rows);}return p;}
 const HEX=hexPoints();
 export class Crowd{
- constructor({count=10,seed=20261216,size=1,spread=1}={}){this.seed=seed;this.size=size;this.spread=spread;this.agents=[];this.time=0;this.steps=0;this.accumulator=0;this.radius=0;this.travelX=0;this.travelZ=0;this.driveX=0;this.driveZ=0;this.setSteering(0,0);this.configure({count,size,spread});}
+ constructor({count=10,seed=20261216,size=1,spread=1}={}){this.seed=seed;this.size=size;this.spread=0;this.agents=[];this.time=0;this.steps=0;this.accumulator=0;this.radius=0;this.travelX=0;this.travelZ=0;this.driveX=0;this.driveZ=0;this.setSteering(0,0);this.configure({count,size,spread});}
  get gap(){return .025*this.size;}
  clearAt(x,z,radius,ignore=-1){for(let i=0;i<this.agents.length;i++){if(i===ignore)continue;const a=this.agents[i],d=radius+a.radius+this.gap+.001*this.size;if((x-a.x)**2+(z-a.z)**2<d*d)return false;}return true;}
- positionFor(a){
-  const angle=random(this.seed)()*Math.PI*2,c=Math.cos(angle),s=Math.sin(angle),pitch=.60*this.size*this.spread;
+ positionFor(a,spread=this.spread){
+  const angle=random(this.seed)()*Math.PI*2,c=Math.cos(angle),s=Math.sin(angle),pitch=.60*this.size*spread;
   for(const p of HEX){const x=(p.x*c-p.z*s)*pitch,z=(p.x*s+p.z*c)*pitch;if(this.clearAt(x,z,a.radius)){a.x=x;a.z=z;return;}}
   // The outer fallback is beyond every existing footprint, so spawning never stacks.
   let radius=Math.max(1,...this.agents.map(b=>Math.hypot(b.x,b.z)+b.radius))+a.radius+this.gap+.02*this.size;
   a.x=Math.cos(angle+a.index)*radius;a.z=Math.sin(angle+a.index)*radius;
  }
  configure({count=this.agents.length||10,size=this.size,spread=this.spread}){
-  count=boundedCount(count);size=clamp(size,.1,5);spread=clamp(spread,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD);const ratio=size/this.size,relayout=spread!==this.spread;
+  count=boundedCount(count);size=clamp(size,.1,5);spread=clamp(spread,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD);const ratio=size/this.size,relayout=spread!==this.spread||count!==this.agents.length;
   if(ratio!==1){for(const a of this.agents){a.x*=ratio;a.z*=ratio;a.tx*=ratio;a.tz*=ratio;a.radius*=ratio;a.vx*=ratio;a.vz*=ratio;}this.radius*=ratio;}
   this.size=size;this.spread=spread;
   this.agents.length=Math.min(count,this.agents.length);
@@ -37,7 +37,7 @@ export class Crowd{
   if(relayout){const {travelX,travelZ}=this;this.resetPositions();this.travelX=travelX;this.travelZ=travelZ;}else for(const a of this.agents)if(!a.timer)this.target(a);
  }
  setSteering(x=0,z=0){const n=Math.max(1,Math.hypot(x,z));this.steerX=x/n;this.steerZ=z/n;}
- resetPositions(){this.travelX=this.travelZ=this.driveX=this.driveZ=0;this.setSteering();const agents=this.agents;this.agents=[];this.radius=.45*Math.sqrt(agents.length)*this.size*this.spread;for(const a of agents){a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;this.positionFor(a);a.vx=a.vz=0;a.timer=0;this.agents.push(a);this.radius=Math.max(this.radius,Math.hypot(a.x,a.z)+a.radius+.08*this.size);}for(const a of this.agents)this.target(a);this.accumulator=0;}
+ resetPositions(){this.travelX=this.travelZ=this.driveX=this.driveZ=0;this.setSteering();const agents=this.agents;this.agents=[];const expansion=1+(this.spread-MIN_FIELD_SPREAD)*.8;this.radius=.45*Math.sqrt(agents.length)*this.size*this.spread;for(const a of agents){a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;this.positionFor(a,MIN_FIELD_SPREAD);a.vx=a.vz=0;a.timer=0;this.agents.push(a);}for(const a of this.agents){a.x*=expansion;a.z*=expansion;this.radius=Math.max(this.radius,Math.hypot(a.x,a.z)+a.radius+.08*this.size);}for(const a of this.agents)this.target(a);this.accumulator=0;}
  target(a){const angle=a.rng()*Math.PI*2,r=Math.sqrt(a.rng())*Math.max(0,this.radius-a.radius-.08*this.size);a.tx=Math.cos(angle)*r;a.tz=Math.sin(angle)*r;a.timer=.8+a.rng()*2.8;}
  sweep(a,x,z,dx,dz){
   let t=1,hit=null;const A=dx*dx+dz*dz;if(A<1e-18)return{x,z,hit:null};
