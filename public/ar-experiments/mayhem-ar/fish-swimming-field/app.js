@@ -1,9 +1,10 @@
 import * as T from 'three';
-import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-13';
-import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-13';
+import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-15';
+import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-15';
 import {checkARSupport} from './preview-loading.js';
-import {readSettings,writeSettings,heightAtSlider,sliderForHeight,MIN_SCHOOL_HEIGHT,MAX_SCHOOL_HEIGHT} from './settings.js?v=fish-14';
+import {readSettings,writeSettings,heightAtSlider,sliderForHeight,MIN_SCHOOL_HEIGHT,MAX_SCHOOL_HEIGHT} from './settings.js?v=fish-15';
 import {riverWaterLevels} from './river-water.js?v=fish-12';
+import {wallShape} from './wall-math.js?v=fish-15';
 import {ViewControls} from './view-controls.js?v=fish-3';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const $=id=>document.getElementById(id),prefs=readSettings();
@@ -15,6 +16,7 @@ let species=prefs.species,heightSpread=prefs.heightSpread,shape=prefs.shape,rive
 let creatureSize=prefs.creatureSize,roamSpeed=prefs.roamSpeed,playing=true,creatureTransparency=prefs.creatureTransparency,exposureEV=prefs.exposureEV,travelExponent=prefs.travelExponent,startHeight=prefs.startHeight;
 let groundMethod=prefs.groundMethod,groundDistance=prefs.groundDistance,cutoffEnabled=prefs.cutoffEnabled,cutoffOffset=0,showCutoffGuide=false;
 let showRuler=prefs.showRuler,showBoundary=prefs.showBoundary;
+let wallRoot,wallDepth,wallGuide,wallBox,wallEdges,walls=[],nextWall=0,showWalls=true;
 let underwater=prefs.underwater,waterlineOffset=prefs.waterlineOffset,swimDepth=prefs.swimDepth,showWaterlineGuide=false;
 const underwaterActive=()=>shape==='river'&&underwater;
 let position=new T.Vector3(),crowdOffset=new T.Vector3(),yaw=0,crowdYaw=0,stickTarget='crowd',swarmMode=false,stickMove=[0,0],stickTurn=[0,0],groupMoved=false;
@@ -61,6 +63,7 @@ function sync(){
  $('move-caption').textContent=driving()?'Hold to steer · release to free swim':'Nearer / farther';
  $('move-stick').setAttribute('aria-label',driving()?'Swim school joystick, or use arrow keys':'Move joystick: left, right, nearer, farther');
  if(fish){fish.ruler.visible=showRuler&&!viewControls?.clean;fish.showBoundary(showBoundary&&!viewControls?.clean);}
+ if(wallRoot)for(const w of wallRoot.children)w.children[1].visible=showWalls&&!viewControls?.clean;
  if(fish)fish.guide.visible=!viewControls?.clean&&active&&state.tracking&&!state.placed&&!!state.candidate;
 }
 function appearanceUI(){
@@ -106,6 +109,51 @@ function applyCutoff(){
   fish.showBoundary(showBoundary&&!viewControls?.clean);
  }
 }
+function wallBand(){return {size:creatureSize,spread:heightSpread,visualY:fish.visual.position.y};}
+const fields=[["width",0.1,100],["height",0.1,80],["thickness",0.08,40],["base",-30,60],["yaw",-180,180]];
+const wallStatus=msg=>{$('wall-status').textContent=msg;};
+function redrawWalls(){
+ wallRoot.clear();
+ for(const w of walls){
+  const g=new T.Group();g.position.set(w.x,w.base+w.height/2,w.z);g.rotation.y=w.yaw;g.scale.set(w.width,w.height,w.thickness);
+  const box=new T.Mesh(wallBox,wallDepth);box.renderOrder=-12;
+  const edge=new T.LineSegments(wallEdges,wallGuide);edge.renderOrder=90;edge.visible=showWalls&&!viewControls?.clean;
+  g.add(box,edge);wallRoot.add(g);
+ }
+}
+function selectWall(id=$('wall-select').value){
+ const el=$('wall-select');el.replaceChildren(...walls.map((w,i)=>new Option('Wall '+(i+1),String(w.id))));
+ if(walls.some(w=>String(w.id)===String(id)))el.value=String(id);
+ const w=walls.find(w=>String(w.id)===el.value);
+ for(const action of ['apply','reaim','remove'])$('wall-'+action).disabled=!w;
+ if(w)for(const [key] of fields)$('wall-'+key).value=Number((key==='yaw'?w[key]*180/Math.PI:w[key]).toFixed(2));
+}
+function commitWalls(list,id){
+ if(!fish.sim.setObstacles(list.map(wallShape),wallBand())){wallStatus('Not enough space to move all fish clear. Try a thinner wall, a wider field or fewer fish.');return false;}
+ walls=list;redrawWalls();selectWall(id);return true;
+}
+function refreshWalls(){
+ if(walls.length&&!fish.sim.setObstacles(walls.map(wallShape),wallBand())){commitWalls([]);wallStatus('New field settings left no room to swim around the walls. The walls were cleared.');}
+}
+function aimWall(base){
+ if(!state.session)return {x:0,z:0};
+ if(!state.placed||!state.tracking){wallStatus('Place the field first and wait for tracking.');return null;}
+ const ray=viewRay();if(!ray)return null;
+ fish.layoutRoot.updateWorldMatrix(true,false);
+ const p=fish.layoutRoot.worldToLocal(ray.origin.clone()),d=fish.layoutRoot.worldToLocal(ray.origin.clone().add(ray.direction)).sub(p),t=(base-p.y)/d.y;
+ if(!Number.isFinite(t)||t<.2||t>120){wallStatus('Aim at the base of the obstacle. Adjust Base if needed.');return null;}
+ return {x:p.x+d.x*t,z:p.z+d.z*t};
+}
+function editWall(action){
+ const old=walls.find(w=>String(w.id)===$('wall-select').value);
+ if(action==='remove'){if(old&&commitWalls(walls.filter(w=>w!==old)))wallStatus('Wall removed.');return;}
+ if(action!=='add'&&!old)return;
+ if(action==='add'&&walls.length>=8){wallStatus('Eight walls are already placed. Remove one first.');return;}
+ const form={};for(const [key,lo,hi] of fields){const v=$('wall-'+key).valueAsNumber;if(!Number.isFinite(v)){wallStatus('Enter valid wall dimensions and angle.');return;}form[key]=clamp(v,lo,hi);}form.yaw*=Math.PI/180;
+ const at=action==='apply'?old:aimWall(form.base);if(!at)return;
+ const w={x:at.x,z:at.z,...form,id:action==='add'?++nextWall:old.id};
+ if(commitWalls(action==='add'?[...walls,w]:walls.map(item=>item===old?w:item),w.id))wallStatus(!state.session?'Preview wall at field centre. In AR, aim at the obstacle.':'Wall placed. Hide guides to see the invisible occlusion effect.');
+}
 function cutoffUI(){
  $('cutoff-height').value=cutoffOffset*100;$('cutoff-height-value').textContent=Number((cutoffOffset*100).toFixed(1))+' cm';$('cutoff-enabled').checked=cutoffEnabled;$('cutoff-guide').checked=showCutoffGuide;
  waterUI();fish?.setClipping(underwaterActive()?[waterPlane]:cutoffEnabled?[cutoffPlane]:[]);applyCutoff();
@@ -124,13 +172,13 @@ function motionUI(){
  $('roam-speed').value=roamSpeed;$('roam-speed-value').textContent=pretty(roamSpeed);$('play').textContent=playing?'Pause swimming':'Resume swimming';$('motion-state').textContent=playing?'SWIMMING':'PAUSED';viewControls?.sync();
 }
 function togglePlay(){if(!canView())return;zeroSticks();playing=!playing;motionUI();sync();viewControls?.reveal();}
-function restartRoaming(){if(!canView())return;zeroSticks();fish.restart();playing=true;refreshFloor();motionUI();sync();}
+function restartRoaming(){if(!canView())return;zeroSticks();const {travelX,travelZ}=fish.sim;fish.restart();if(walls.length){fish.sim.travelX=travelX;fish.sim.travelZ=travelZ;refreshWalls();}playing=true;refreshFloor();motionUI();sync();}
 function refreshFloor(){if(!floor||!fish)return;const s=fish.sim,river=s.shape==='river',r=fish.bounds.radius+.15,w=river?s.halfWidth*2+.16:r*2,l=river?s.halfLength*2+.16:r*2;floor.children[0].geometry.dispose();floor.children[0].geometry=river?new T.PlaneGeometry(w,l):new T.CircleGeometry(r,96);floor.children[1].geometry.dispose();floor.children[1].geometry=new T.RingGeometry(r,r+.005,96);floor.children[1].visible=!river;groundTexture().repeat.set(w,l);}
 function configureField(){zeroSticks();buildCrowd();if(!state.session)previewZoom=amount===1?.48:1;fieldUI();sync();savePreferences();note(amount+' individual fish. The field leaves room for their full movement.');}
 function buildCrowd(){
  if(fish&&fish.seed===fieldSeed&&fish.species===species&&fish.largeSchool===(amount>300))fish.configure({count:amount,size:creatureSize,spread:spacing,shape,riverWidth,riverLength});
  else{if(fish){overlay.remove(fish.root);fish.dispose();}fish=new FishField({count:amount,seed:fieldSeed,size:creatureSize,spread:spacing,species,heightSpread,shape,riverWidth,riverLength});overlay.add(fish.root);}
- applyCrowdAlignment();turntableUI();rulerUI();appearanceUI();fish.riverBoundary.material.color.setHex(underwaterActive()?0x72ddff:0xb8d995);cutoffUI();refreshFloor();motionUI();lastSyncKey='';
+ fish.layoutRoot.add(wallRoot);applyCrowdAlignment();turntableUI();rulerUI();appearanceUI();fish.riverBoundary.material.color.setHex(underwaterActive()?0x72ddff:0xb8d995);cutoffUI();refreshWalls();refreshFloor();motionUI();lastSyncKey='';
 }
 function discardAnchor(){try{state.anchor?.delete();}catch{}state.anchor=null;state.anchorPending=false;}
 function zeroSticks(){
@@ -186,7 +234,7 @@ function placementPrompt(){
  track(manual?'Manual ground placement · aim or tap the ground spot.':'Aim at the ground and move slowly to find a surface.');note(manual?'Set the distance, then tap the ground or Place at centre of view.':'Aim the marker at the ground, then tap Place at ground marker.');
 }
 function resetGround(){
- playing=false;motionUI();zeroSticks();discardAnchor();state.epoch++;state.candidate=null;state.placed=false;centreCrowd();surfaceRay=surfaceTap=null;reticle.visible=false;cutoffOffset=0;cutoffUI();overlay.visible=false;placementPrompt();sync();
+ commitWalls([]);wallStatus('Walls cleared. Add new walls after placing the field.');playing=false;motionUI();zeroSticks();discardAnchor();state.epoch++;state.candidate=null;state.placed=false;centreCrowd();surfaceRay=surfaceTap=null;reticle.visible=false;cutoffOffset=0;cutoffUI();overlay.visible=false;placementPrompt();sync();
 }
 function place(){
  if(state.placed){resetGround();return;}if(!state.candidate||!state.tracking)return;
@@ -220,7 +268,7 @@ async function startAR(){
  try{
   s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local','dom-overlay'],optionalFeatures:['anchors','hit-test'],domOverlay:{root:$('overlay')}});
   if(token!==state.epoch){await s.end();return;}state.session=s;
-  s.addEventListener('end',()=>finishAR(s),{once:true});s.addEventListener('visibilitychange',()=>{if(s.visibilityState!=='visible'){loseTracking();lastTime=null;}});
+  commitWalls([]);wallStatus('Place the field, then aim at an obstacle to add a wall.');s.addEventListener('end',()=>finishAR(s),{once:true});s.addEventListener('visibilitychange',()=>{if(s.visibilityState!=='visible'){loseTracking();lastTime=null;}});
   renderer.getSize(savedSize);camera.position.set(0,0,0);camera.quaternion.identity();await renderer.xr.setSession(s);if(state.session!==s)return;
   state.reference=renderer.xr.getReferenceSpace();state.reference.addEventListener?.('reset',()=>{if(state.session===s)resetGround();});
   state.hitSource=null;try{const viewer=await s.requestReferenceSpace('viewer');state.hitSource=await s.requestHitTestSource({space:viewer});}catch{groundMethod='manual';}
@@ -251,6 +299,7 @@ function render(time,frame){
  }
  if(advance){moveWithSticks(dt);steerSwarm();}
  applyCutoff();
+ if(walls.length){const q=fish.sim.obstacleBand; if(!q||q.visualY!==fish.visual.position.y||q.spread!==heightSpread||q.size!==creatureSize)refreshWalls();}
  let frustum=null;
  if(fish.largeSchool){
   if(state.session&&lastView&&lastProjection){
@@ -270,12 +319,14 @@ async function init(){
  floor=new T.Group();const disk=new T.Mesh(new T.CircleGeometry(.48,96),new T.MeshStandardMaterial({color:0x9caf83,roughness:1}));disk.rotation.x=-Math.PI/2;disk.position.y=-.002;floor.add(disk);const ring=new T.Mesh(new T.RingGeometry(.49,.491,96),new T.MeshBasicMaterial({color:0x6c835b,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=-.009;floor.add(ring);scene.add(floor);
  reticle=new T.Mesh(new T.RingGeometry(.04,.045,48),new T.MeshBasicMaterial({color:0xe1edb3,side:T.DoubleSide,depthTest:false}));reticle.rotation.x=-Math.PI/2;reticle.visible=false;reticle.renderOrder=100;scene.add(reticle);
  overlay=new T.Group();overlay.name='Swimming fish field';scene.add(overlay);
+ wallRoot=new T.Group();wallBox=new T.BoxGeometry(1,1,1);wallEdges=new T.EdgesGeometry(wallBox);wallDepth=new T.MeshBasicMaterial({colorWrite:false,depthWrite:true,side:T.DoubleSide});wallGuide=new T.LineBasicMaterial({color:0xffc071,transparent:true,opacity:.85,depthWrite:false});
  cutoffGuide=new T.Mesh(new T.TorusGeometry(.12,.0007,4,72),new T.MeshBasicMaterial({color:0xe4c38d,transparent:true,opacity:.7,depthTest:false}));cutoffGuide.rotation.x=Math.PI/2;overlay.add(cutoffGuide);
  await loadFishTextures(renderer);floor.children[0].material.map=groundTexture();floor.children[0].material.needsUpdate=true;buildCrowd();
  const canvas=renderer.domElement;
  canvas.addEventListener('pointerdown',e=>{if(viewControls?.clean){viewControls.reveal();return;}if(state.session){if(!state.placed)surfaceTap={id:e.pointerId,x:e.clientX,y:e.clientY};return;}drag={id:e.pointerId,x:e.clientX};canvas.setPointerCapture(e.pointerId);});
  canvas.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId&&!state.session){previewYaw-=(e.clientX-drag.x)*.008;drag.x=e.clientX;}});
  canvas.addEventListener('pointerup',e=>{if(surfaceTap?.id===e.pointerId&&Math.hypot(e.clientX-surfaceTap.x,e.clientY-surfaceTap.y)<12)tapGround(e);surfaceTap=null;});for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,()=>{drag=null;surfaceTap=null;});
+ $('wall-guides').onchange=e=>{showWalls=e.target.checked;redrawWalls();};$('wall-select').onchange=()=>selectWall();for(const action of ['add','apply','reaim','remove'])$('wall-'+action).onclick=()=>editWall(action);selectWall();
  $('show-ruler').onchange=e=>{showRuler=e.target.checked;rulerUI();refreshFloor();};$('show-boundary').onchange=e=>{showBoundary=e.target.checked;rulerUI();};
  $('play').onclick=togglePlay;$('restart').onclick=restartRoaming;$('roam-speed').oninput=e=>{roamSpeed=Number(e.target.value);motionUI();savePreferences();};
  $('school-height-spread').oninput=e=>{heightSpread=Number(e.target.value)/100;fish.setHeightSpread(heightSpread);heightUI();savePreferences();};

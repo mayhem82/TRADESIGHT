@@ -1,6 +1,6 @@
 export const SETTINGS_KEY='mayhem-fish-swimming-field-settings-v1';
 export const DEFAULTS=Object.freeze({version:1,species:'mixed',heightSpread:.9,shape:'circle',riverWidth:3,riverLength:20,turntableAngle:0,amount:10,fieldSeed:20261216,spacing:1,creatureSize:1,roamSpeed:1,creatureTransparency:0,exposureEV:0,travelExponent:1,startHeight:0,groundMethod:'detected',groundDistance:1.5,cutoffEnabled:false,showRuler:false,showBoundary:false,underwater:false,waterlineOffset:0,swimDepth:.3});
-import {MIN_FIELD_SPREAD,MAX_FIELD_SPREAD,MAX_COUNT} from './crowd.js?v=fish-13';
+import {MIN_FIELD_SPREAD,MAX_FIELD_SPREAD,MAX_COUNT} from './crowd.js?v=fish-15';
 export const MIN_SCHOOL_HEIGHT=-.5,MAX_SCHOOL_HEIGHT=50;
 export function heightAtSlider(n){
  const p=Math.max(0,Math.min(1000,n));
