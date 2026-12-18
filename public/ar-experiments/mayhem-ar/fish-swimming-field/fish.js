@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Crowd,MAX_COUNT,profile} from './crowd.js?v=fish-1';
+import {Crowd,MAX_COUNT,profile,clamp} from './crowd.js?v=fish-1';
 let materials,geometry,grass,shadowTexture;
 export const groundTexture=()=>grass;
 const group=(parent,x=0,y=0,z=0)=>{const o=new T.Group();o.position.set(x,y,z);parent?.add(o);return o;};
@@ -36,22 +36,25 @@ export function createRig(p,species='perch'){
  }
  return{root,body,mid,tail,fins,parts,slots,profile:p,species,lastYaw:null,lastTime:null,bank:0};
 }
-export function poseRig(rig,a,time,size){
+export function poseRig(rig,a,time,size,heightSpread=0){
  const p=rig.profile,activity=Math.min(1,a.stride),phase=a.phase+time*(rig.species==='bass'?2.1:1.7);
  const dt=rig.lastTime===null?0:time-rig.lastTime;
  if(dt>0){const turn=Math.atan2(Math.sin(a.yaw-rig.lastYaw),Math.cos(a.yaw-rig.lastYaw));rig.bank+=(Math.max(-.23,Math.min(.23,-turn/Math.max(dt,.01)*.042))-rig.bank)*Math.min(1,dt*10);}
  if(dt<0)rig.bank=0;
  rig.lastTime=time;rig.lastYaw=a.yaw;
- rig.root.position.set(a.x,.21*size+(.033*Math.sin(time*1.32+p.phase)+.016*Math.sin(time*.71+p.phase*1.9))*size,a.z);
+ const band=(((a.index*7)%10)+p.hue*.68)/10;
+ const wave=.46*time+p.phase;
+ const level=.08+band*.83+Math.sin(wave)*.075;
+ rig.root.position.set(a.x,.21*size+(.033*Math.sin(time*1.32+p.phase)+.016*Math.sin(time*.71+p.phase*1.9))*size+heightSpread*level,a.z);
  rig.root.rotation.set(0,a.yaw,0);rig.root.scale.setScalar(size*p.factor);
- rig.body.rotation.z=rig.bank+Math.sin(phase)*(.025+.06*activity);rig.body.rotation.x=.095*Math.cos(time*1.32+p.phase);
+ rig.body.rotation.z=rig.bank+Math.sin(phase)*(.025+.06*activity);rig.body.rotation.x=-.095*Math.cos(time*1.32+p.phase)-Math.min(.18,heightSpread*.10)*Math.cos(wave);
  rig.mid.rotation.y=Math.sin(phase-.5)*(.10+.21*activity);rig.tail.rotation.y=Math.sin(phase-1.25)*(.17+.35*activity);
  for(const {hinge,side} of rig.fins){hinge.rotation.y=side*(.36+.25*Math.cos(phase+side*.3));hinge.rotation.z=side*(.22+.24*Math.sin(phase*.8+side));}
  rig.root.updateMatrixWorld(true);
 }
 export class FishField{
- constructor({count,seed,size=1,spread=1,species='mixed'}){
-  this.seed=seed;this.species=species;this.root=new T.Group();this.visual=new T.Group();this.root.add(this.visual);this.rigs=Array.from({length:MAX_COUNT},(_,i)=>createRig(profile(seed,i),schoolSpecies(species,i)));this.sim=new Crowd({count,seed,size,spread});this.batches=[];this.ownedMaterials=[];this.boundaryVisible=false;this.rulerVisible=false;
+ constructor({count,seed,size=1,spread=1,species='mixed',heightSpread=.9}){
+  this.seed=seed;this.species=species;this.heightSpread=clamp(heightSpread,0,2.5);this.root=new T.Group();this.visual=new T.Group();this.root.add(this.visual);this.rigs=Array.from({length:MAX_COUNT},(_,i)=>createRig(profile(seed,i),schoolSpecies(species,i)));this.sim=new Crowd({count,seed,size,spread});this.batches=[];this.ownedMaterials=[];this.boundaryVisible=false;this.rulerVisible=false;
   for(const[key,per]of Object.entries(this.rigs[0].slots)){
    const reference=this.rigs[0].parts.find(p=>p.key===key),mat=materials[reference.material].clone();mat.userData.baseOpacity=mat.opacity;this.ownedMaterials.push(mat);const mesh=new T.InstancedMesh(reference.geometry,mat,MAX_COUNT*per);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.name=key;this.visual.add(mesh);const batch={key,per,mesh,kind:reference.material};this.batches.push(batch);
   }
@@ -65,7 +68,8 @@ export class FishField{
   this.shadowPose=new T.Object3D();this.configure({count,size,spread});
  }
  configure({count,size,spread}){this.sim.configure({count,size,spread});this.updateBounds();for(const b of this.batches)b.mesh.count=this.sim.agents.length*b.per;this.shadows.count=this.sim.agents.length;this.update(0,1,false);}
- updateBounds(){const base=this.sim.radius+.25*this.sim.size;this.bounds={radius:this.rulerVisible?Math.hypot(base+.10,.6):Math.max(.4,base),height:.43*this.sim.size*1.1};this.boundary.scale.setScalar(this.sim.radius);this.boundary.position.y=.002;this.ruler.position.set(-.5,.003,base+.05);}
+ updateBounds(){const base=this.sim.radius+.25*this.sim.size;this.bounds={radius:this.rulerVisible?Math.hypot(base+.10,.6):Math.max(.4,base),height:.43*this.sim.size*1.1+this.heightSpread};this.boundary.scale.setScalar(this.sim.radius);this.boundary.position.y=.002;this.ruler.position.set(-.5,.003,base+.05);}
+ setHeightSpread(value){this.heightSpread=clamp(value,0,2.5);this.updateBounds();this.update(0,1,false);}
  setRuler(visible){this.rulerVisible=visible;this.ruler.visible=visible;this.updateBounds();}
  setBoundary(visible){this.boundaryVisible=visible;this.boundary.visible=visible;}
  restart(){this.sim.time=0;this.sim.resetPositions();this.updateBounds();this.update(0,1,false);}
@@ -76,7 +80,7 @@ export class FishField{
   this.boundary.position.x=travelX;this.boundary.position.z=travelZ;
   this.ruler.position.x=travelX-.5;this.ruler.position.z=travelZ+this.sim.radius+.25*this.sim.size+.05;
   for(let i=0;i<this.sim.agents.length;i++){
-   const a=this.sim.agents[i],rig=this.rigs[i];poseRig(rig,a,this.sim.time,this.sim.size);
+   const a=this.sim.agents[i],rig=this.rigs[i];poseRig(rig,a,this.sim.time,this.sim.size,this.heightSpread);
    for(const part of rig.parts){const batch=this.byKey.get(part.key);batch.mesh.setMatrixAt(i*batch.per+part.slot,part.node.matrixWorld);}
    const o=this.shadowPose;o.position.set(a.x,.0007,a.z);o.rotation.set(-Math.PI/2,0,-a.yaw);o.scale.set(.14*this.sim.size*a.factor,.42*this.sim.size*a.factor,1);o.updateMatrix();this.shadows.setMatrixAt(i,o.matrix);
   }

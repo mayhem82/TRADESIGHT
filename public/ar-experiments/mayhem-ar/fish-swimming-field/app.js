@@ -1,16 +1,16 @@
 import * as T from 'three';
-import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-2';
-import {boundedCount} from './crowd.js?v=fish-2';
+import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-3';
+import {boundedCount} from './crowd.js?v=fish-3';
 import {checkARSupport} from './preview-loading.js';
-import {readSettings,writeSettings} from './settings.js?v=fish-2';
-import {ViewControls} from './view-controls.js?v=fish-2';
+import {readSettings,writeSettings} from './settings.js?v=fish-3';
+import {ViewControls} from './view-controls.js?v=fish-3';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const $=id=>document.getElementById(id),prefs=readSettings();
 const state={ready:false,supported:false,starting:false,session:null,reference:null,hitSource:null,candidate:null,placed:false,tracking:false,anchor:null,anchorPending:false,anchorBusy:false,epoch:0};
 let renderer,scene,camera,fish,overlay,floor,reticle,cutoffGuide,viewControls,lastTime=null,lastCamera=null,lastView=null,lastProjection=null;
 let amount=prefs.amount,fieldSeed=prefs.fieldSeed,spacing=prefs.spacing,previewZoom=1;
 
-let species=prefs.species;
+let species=prefs.species,heightSpread=prefs.heightSpread;
 let creatureSize=prefs.creatureSize,roamSpeed=prefs.roamSpeed,playing=true,creatureTransparency=prefs.creatureTransparency,exposureEV=prefs.exposureEV,travelExponent=prefs.travelExponent,startHeight=prefs.startHeight;
 let groundMethod=prefs.groundMethod,groundDistance=prefs.groundDistance,cutoffEnabled=prefs.cutoffEnabled,cutoffOffset=0,showCutoffGuide=false;
 let showRuler=prefs.showRuler,showBoundary=prefs.showBoundary;
@@ -23,7 +23,7 @@ const track=text=>{if($('tracking').textContent!==text)$('tracking').textContent
 const factor=()=>2**travelExponent,pretty=v=>Number(v.toFixed(2))+'×';
 
 function savePreferences(){
- const saved=writeSettings({version:1,species,creatureSize,roamSpeed,amount,fieldSeed,spacing,creatureTransparency,exposureEV,travelExponent,startHeight,groundMethod,groundDistance,cutoffEnabled,showRuler,showBoundary});
+ const saved=writeSettings({version:1,species,heightSpread,creatureSize,roamSpeed,amount,fieldSeed,spacing,creatureTransparency,exposureEV,travelExponent,startHeight,groundMethod,groundDistance,cutoffEnabled,showRuler,showBoundary});
  $('settings-status').textContent=saved?'Settings saved on this device. Choose a new ground spot each AR session.':'Settings apply now, but this browser could not save them.';
 }
 function canView(){return state.ready&&!state.starting&&(!state.session||(state.placed&&state.tracking&&overlay.visible));}
@@ -68,7 +68,7 @@ function appearanceUI(){
  if(fish){fish.visual.scale.setScalar(1);fish.guide.scale.setScalar(1);fish.setOpacity(1-creatureTransparency/100);}
 }
 function movementUI(){const f=factor();$('travel-speed').value=travelExponent;$('travel-speed-value').textContent=pretty(f);$('travel-speed-metric').textContent=Number((.025*f).toPrecision(3))+' m/s';}
-function heightUI(){$('start-height').value=startHeight*100;$('start-height-value').textContent=Number((startHeight*100).toFixed(1))+' cm';applyCrowdAlignment();}
+function heightUI(){$('school-height-spread').value=Math.round(heightSpread*100);$('school-height-spread-value').textContent=Math.round(heightSpread*100)+' cm';$('start-height').value=startHeight*100;$('start-height-value').textContent=Number((startHeight*100).toFixed(1))+' cm';applyCrowdAlignment();}
 function distanceUI(){$('ground-distance').value=groundDistance*100;$('ground-distance-value').textContent=Math.round(groundDistance*100)+' cm';}
 function rulerUI(){$('show-ruler').checked=showRuler;$('show-boundary').checked=showBoundary;if(fish){fish.setRuler(showRuler);fish.setBoundary(showBoundary);}}
 function applyCrowdAlignment(){if(fish){fish.root.position.copy(crowdOffset);fish.root.position.y+=startHeight;fish.root.rotation.y=crowdYaw;}}
@@ -95,7 +95,7 @@ function refreshFloor(){if(!floor||!fish)return;const r=fish.bounds.radius+.15;f
 function configureField(){zeroSticks();buildCrowd();if(!state.session)previewZoom=amount===1?.48:1;fieldUI();sync();savePreferences();note(amount+' individual fish. The field leaves room for their full movement.');}
 function buildCrowd(){
  if(fish&&fish.seed===fieldSeed&&fish.species===species)fish.configure({count:amount,size:creatureSize,spread:spacing});
- else{if(fish){overlay.remove(fish.root);fish.dispose();}fish=new FishField({count:amount,seed:fieldSeed,size:creatureSize,spread:spacing,species});overlay.add(fish.root);}
+ else{if(fish){overlay.remove(fish.root);fish.dispose();}fish=new FishField({count:amount,seed:fieldSeed,size:creatureSize,spread:spacing,species,heightSpread});overlay.add(fish.root);}
  applyCrowdAlignment();rulerUI();appearanceUI();cutoffUI();refreshFloor();motionUI();lastSyncKey='';
 }
 function discardAnchor(){try{state.anchor?.delete();}catch{}state.anchor=null;state.anchorPending=false;}
@@ -231,6 +231,7 @@ async function init(){
  canvas.addEventListener('pointerup',e=>{if(surfaceTap?.id===e.pointerId&&Math.hypot(e.clientX-surfaceTap.x,e.clientY-surfaceTap.y)<12)tapGround(e);surfaceTap=null;});for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,()=>{drag=null;surfaceTap=null;});
  $('show-ruler').onchange=e=>{showRuler=e.target.checked;rulerUI();refreshFloor();};$('show-boundary').onchange=e=>{showBoundary=e.target.checked;rulerUI();};
  $('play').onclick=togglePlay;$('restart').onclick=restartRoaming;$('roam-speed').oninput=e=>{roamSpeed=Number(e.target.value);motionUI();savePreferences();};
+ $('school-height-spread').oninput=e=>{heightSpread=Number(e.target.value)/100;fish.setHeightSpread(heightSpread);heightUI();savePreferences();};
  $('fish-species').value=species;$('fish-species').onchange=e=>{species=e.target.value;configureField();};
  $('creature-size').oninput=e=>{creatureSize=Number(e.target.value)/100;configureField();};
  fieldUI();
