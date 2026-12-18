@@ -6,6 +6,7 @@ export function fishScale(seed,index){
  return MIN_FISH_SCALE+(bucket+.1+smallMix*.8)/10*(MAX_FISH_SCALE-MIN_FISH_SCALE);
 }
 export const MAX_COUNT=100;
+export const MIN_FIELD_SPREAD=.5, MAX_FIELD_SPREAD=20;
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const boundedCount=v=>clamp(Math.round(Number(v)||10),1,MAX_COUNT);
 export function random(seed){let x=seed>>>0;return()=>{x+=0x6D2B79F5;let t=x;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
@@ -27,13 +28,13 @@ export class Crowd{
   a.x=Math.cos(angle+a.index)*radius;a.z=Math.sin(angle+a.index)*radius;
  }
  configure({count=this.agents.length||10,size=this.size,spread=this.spread}){
-  count=boundedCount(count);size=clamp(size,.1,5);spread=clamp(spread,1,3);const ratio=size/this.size,relayout=spread!==this.spread;
+  count=boundedCount(count);size=clamp(size,.1,5);spread=clamp(spread,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD);const ratio=size/this.size,relayout=spread!==this.spread;
   if(ratio!==1){for(const a of this.agents){a.x*=ratio;a.z*=ratio;a.tx*=ratio;a.tz*=ratio;a.radius*=ratio;a.vx*=ratio;a.vz*=ratio;}this.radius*=ratio;}
   this.size=size;this.spread=spread;
   this.agents.length=Math.min(count,this.agents.length);
   while(this.agents.length<count){const p=profile(this.seed,this.agents.length),rng=random(p.key+119),a={...p,rng,radius:.24*size*p.factor,x:0,z:0,vx:0,vz:0,yaw:rng()*Math.PI*2,phase:p.phase,stride:0,timer:0,tx:0,tz:0};this.positionFor(a);this.agents.push(a);}
   this.radius=Math.max(this.radius,.45*Math.sqrt(count)*size*spread,...this.agents.map(a=>Math.hypot(a.x,a.z)+a.radius+.08*size));
-  if(relayout)this.resetPositions();else for(const a of this.agents)if(!a.timer)this.target(a);
+  if(relayout){const {travelX,travelZ}=this;this.resetPositions();this.travelX=travelX;this.travelZ=travelZ;}else for(const a of this.agents)if(!a.timer)this.target(a);
  }
  setSteering(x=0,z=0){const n=Math.max(1,Math.hypot(x,z));this.steerX=x/n;this.steerZ=z/n;}
  resetPositions(){this.travelX=this.travelZ=this.driveX=this.driveZ=0;this.setSteering();const agents=this.agents;this.agents=[];this.radius=.45*Math.sqrt(agents.length)*this.size*this.spread;for(const a of agents){a.rng=random(a.key+119);a.yaw=a.rng()*Math.PI*2;a.phase=profile(this.seed,a.index).phase;a.stride=0;this.positionFor(a);a.vx=a.vz=0;a.timer=0;this.agents.push(a);this.radius=Math.max(this.radius,Math.hypot(a.x,a.z)+a.radius+.08*this.size);}for(const a of this.agents)this.target(a);this.accumulator=0;}

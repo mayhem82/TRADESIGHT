@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-4';
-import {boundedCount} from './crowd.js?v=fish-3';
+import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-5';
+import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-5';
 import {checkARSupport} from './preview-loading.js';
-import {readSettings,writeSettings} from './settings.js?v=fish-3';
+import {readSettings,writeSettings} from './settings.js?v=fish-5';
 import {ViewControls} from './view-controls.js?v=fish-3';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const $=id=>document.getElementById(id),prefs=readSettings();
@@ -83,7 +83,8 @@ function cutoffUI(){
 function fieldUI(){
  $('fish-count').value=amount;$('fish-count-number').value=amount;$('fish-count-value').textContent=amount+' fish';
  if(fish)$('field-span-value').textContent=(fish.sim.radius*2).toFixed(1)+' m across';
- $('spacing').value=spacing;$('spacing-value').textContent=Number(spacing.toFixed(2))+'×';
+ $('spacing').value=spacing;$('spacing-value').textContent=pretty(spacing);
+ for(const b of document.querySelectorAll('[data-spread]'))b.setAttribute('aria-pressed',String(Number(b.dataset.spread)===spacing));
  for(const b of document.querySelectorAll('[data-amount]'))b.setAttribute('aria-pressed',String(Number(b.dataset.amount)===amount));
 }
 function motionUI(){
@@ -200,7 +201,7 @@ function finishAR(s){
  if(state.session!==s)return;zeroSticks();state.epoch++;try{state.hitSource?.cancel();}catch{}discardAnchor();
  Object.assign(state,{session:null,reference:null,hitSource:null,candidate:null,placed:false,tracking:false,anchorBusy:false});playing=true;fish.restart();motionUI();viewControls?.reset();centreCrowd();lastTime=null;reticle.visible=false;
  document.documentElement.classList.remove('xr');$('panel').hidden=false;$('mode').textContent='3D PREVIEW';floor.visible=true;overlay.visible=true;overlay.position.set(0,0,0);surfaceRay=surfaceTap=null;lastView=lastProjection=null;
- scene.background=new T.Color(0x132820);renderer.setClearColor(0x132820,1);camera.fov=39;queueMicrotask(resize);track('Drag to turn · + to zoom.');note('AR ended. Choose a new ground spot next time.');sync();
+ scene.background=new T.Color(0x132820);renderer.setClearColor(0x132820,1);camera.fov=39;camera.far=1000;queueMicrotask(resize);track('Drag to turn · + to zoom.');note('AR ended. Choose a new ground spot next time.');sync();
 }
 function resize(){if(!renderer||state.session)return;const r=$('viewport').getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();}
 function render(time,frame){
@@ -209,6 +210,7 @@ function render(time,frame){
  else{
   const h=fish.bounds.height,r=fish.bounds.radius,target=startHeight+h*.4;
   const halfFov=Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect)),sphere=Math.hypot(r,h*.75),fit=sphere/Math.sin(halfFov)*1.06*previewZoom,distance=fit*.88;
+  const far=Math.max(1000,fit*1.5+r*2);if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
   const {travelX,travelZ}=fish.sim;
   camera.position.set(travelX+Math.sin(previewYaw)*distance,target+fit*.475,travelZ+Math.cos(previewYaw)*distance);camera.lookAt(travelX,target,travelZ);
   floor.position.set(travelX,0,travelZ);
@@ -239,7 +241,9 @@ async function init(){
  $('fish-count').oninput=e=>{$('fish-count-value').textContent=boundedCount(e.target.value)+' fish';$('fish-count-number').value=boundedCount(e.target.value);};
  for(const b of document.querySelectorAll('[data-amount]'))b.onclick=()=>{amount=boundedCount(b.dataset.amount);configureField();};
  $('new-field').onclick=()=>{fieldSeed=crypto.getRandomValues(new Uint32Array(1))[0]||1;configureField();};
- $('spacing').oninput=e=>$('spacing-value').textContent=e.target.value+'×';$('spacing').onchange=e=>{spacing=Number(e.target.value);configureField();};
+ const setSpread=n=>{spacing=clamp(Number(n),MIN_FIELD_SPREAD,MAX_FIELD_SPREAD);configureField();};
+ $('spacing').oninput=e=>$('spacing-value').textContent=pretty(Number(e.target.value));$('spacing').onchange=e=>setSpread(e.target.value);
+ for(const b of document.querySelectorAll('[data-spread]'))b.onclick=()=>setSpread(b.dataset.spread);
  for(const [id,factor]of [['preview-near',.8],['preview-far',1.25]])$(id).onclick=()=>{previewZoom=clamp(previewZoom*factor,.2,2.5);};$('preview-reset').onclick=()=>{previewZoom=1;previewYaw=.34;};
  canvas.addEventListener('wheel',e=>{if(state.session)return;e.preventDefault();previewZoom=clamp(previewZoom*Math.exp(e.deltaY*.001),.2,2.5);},{passive:false});
  $('start-height').oninput=e=>{startHeight=Number(e.target.value)/100;zeroSticks();heightUI();sync();};

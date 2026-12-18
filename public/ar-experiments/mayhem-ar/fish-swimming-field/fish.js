@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Crowd,MAX_COUNT,profile,clamp,MAX_FISH_SCALE} from './crowd.js?v=fish-4';
+import {Crowd,MAX_COUNT,profile,clamp,MAX_FISH_SCALE} from './crowd.js?v=fish-5';
 import {fishBody,fishMaterials} from './fish-skin.js?v=fish-4';
 let materials,geometry,grass,shadowTexture;
 export const groundTexture=()=>grass;
