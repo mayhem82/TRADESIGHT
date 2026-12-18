@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-6';
-import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-6';
+import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-7';
+import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-7';
 import {checkARSupport} from './preview-loading.js';
-import {readSettings,writeSettings} from './settings.js?v=fish-6';
+import {readSettings,writeSettings} from './settings.js?v=fish-7';
 import {ViewControls} from './view-controls.js?v=fish-3';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const $=id=>document.getElementById(id),prefs=readSettings();
