@@ -2,7 +2,8 @@ import * as T from 'three';
 import {FishField,loadFishTextures,groundTexture} from './fish.js?v=fish-11';
 import {boundedCount,MIN_FIELD_SPREAD,MAX_FIELD_SPREAD} from './crowd.js?v=fish-9';
 import {checkARSupport} from './preview-loading.js';
-import {readSettings,writeSettings} from './settings.js?v=fish-9';
+import {readSettings,writeSettings} from './settings.js?v=fish-12';
+import {riverWaterLevels} from './river-water.js?v=fish-12';
 import {ViewControls} from './view-controls.js?v=fish-3';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const $=id=>document.getElementById(id),prefs=readSettings();
@@ -14,16 +15,18 @@ let species=prefs.species,heightSpread=prefs.heightSpread,shape=prefs.shape,rive
 let creatureSize=prefs.creatureSize,roamSpeed=prefs.roamSpeed,playing=true,creatureTransparency=prefs.creatureTransparency,exposureEV=prefs.exposureEV,travelExponent=prefs.travelExponent,startHeight=prefs.startHeight;
 let groundMethod=prefs.groundMethod,groundDistance=prefs.groundDistance,cutoffEnabled=prefs.cutoffEnabled,cutoffOffset=0,showCutoffGuide=false;
 let showRuler=prefs.showRuler,showBoundary=prefs.showBoundary;
+let underwater=prefs.underwater,waterlineOffset=prefs.waterlineOffset,swimDepth=prefs.swimDepth,showWaterlineGuide=false;
+const underwaterActive=()=>shape==='river'&&underwater;
 let position=new T.Vector3(),crowdOffset=new T.Vector3(),yaw=0,crowdYaw=0,stickTarget='crowd',swarmMode=false,stickMove=[0,0],stickTurn=[0,0],groupMoved=false;
 let surfaceRay=null,surfaceTap=null,drag=null,previewYaw=.34,lastSyncKey='';
 const cameraPoint=new T.Vector3();
-const pads=[],UP=new T.Vector3(0,1,0),cutoffPlane=new T.Plane(UP.clone(),0),savedSize=new T.Vector2();
+const pads=[],UP=new T.Vector3(0,1,0),cutoffPlane=new T.Plane(UP.clone(),0),waterPlane=new T.Plane(UP.clone().negate(),0),savedSize=new T.Vector2();
 const note=text=>{if($('status').textContent!==text)$('status').textContent=text;};
 const track=text=>{if($('tracking').textContent!==text)$('tracking').textContent=text;};
 const factor=()=>2**travelExponent,pretty=v=>Number(v.toFixed(2))+'×';
 
 function savePreferences(){
- const saved=writeSettings({version:1,species,heightSpread,shape,riverWidth,riverLength,turntableAngle,creatureSize,roamSpeed,amount,fieldSeed,spacing,creatureTransparency,exposureEV,travelExponent,startHeight,groundMethod,groundDistance,cutoffEnabled,showRuler,showBoundary});
+ const saved=writeSettings({version:1,species,heightSpread,shape,riverWidth,riverLength,turntableAngle,creatureSize,roamSpeed,amount,fieldSeed,spacing,creatureTransparency,exposureEV,travelExponent,startHeight,groundMethod,groundDistance,cutoffEnabled,showRuler,showBoundary,underwater,waterlineOffset,swimDepth});
  $('settings-status').textContent=saved?'Settings saved on this device. Choose a new ground spot each AR session.':'Settings apply now, but this browser could not save them.';
 }
 function canView(){return state.ready&&!state.starting&&(!state.session||(state.placed&&state.tracking&&overlay.visible));}
@@ -80,12 +83,32 @@ function setTurntableAngle(n){turntableAngle=clamp(Math.round(n),-180,180);turnt
 function rulerUI(){$('show-ruler').checked=showRuler;$('show-boundary').checked=showBoundary;if(fish){fish.setRuler(showRuler);fish.setBoundary(showBoundary);}}
 function applyCrowdAlignment(){if(fish){fish.root.position.copy(crowdOffset);fish.root.position.y+=startHeight;fish.root.rotation.y=crowdYaw;}}
 function centreCrowd(){zeroSticks();crowdOffset.set(0,0,0);crowdYaw=0;applyCrowdAlignment();}
+function waterUI(){
+ const wet=underwaterActive(),cm=n=>Math.round(n*100)+' cm';
+ $('underwater-enabled').checked=underwater;$('underwater-levels').hidden=!wet;
+ $('waterline-offset').value=waterlineOffset;$('waterline-value').textContent=cm(waterlineOffset);
+ $('swim-depth').value=swimDepth;$('swim-depth-value').textContent=cm(swimDepth);
+ $('waterline-guide').checked=showWaterlineGuide;
+ $('land-height-wrap').hidden=wet;$('liquid-cutoff').hidden=wet;
+}
 function applyCutoff(){
- if(!overlay)return;cutoffGuide.scale.setScalar(fish?fish.bounds.radius/.12:1);cutoffPlane.constant=-(overlay.position.y+cutoffOffset);cutoffGuide.position.y=cutoffOffset;cutoffGuide.visible=showCutoffGuide&&cutoffEnabled&&!viewControls?.clean;
+ if(!overlay)return;cutoffGuide.scale.setScalar(fish?fish.bounds.radius/.12:1);cutoffPlane.constant=-(overlay.position.y+cutoffOffset);cutoffGuide.position.y=cutoffOffset;const wet=underwaterActive();
+ cutoffGuide.visible=!wet&&showCutoffGuide&&cutoffEnabled&&!viewControls?.clean;
+ const levels=riverWaterLevels({anchorY:overlay.position.y,rootY:fish.root.position.y,offset:waterlineOffset,depth:swimDepth,schoolHeight:fish.bounds.height});
+ waterPlane.constant=levels.surfaceY;
+ fish.visual.position.y=wet?levels.visualY:0;
+ fish.shadows.visible=!wet;
+ if(wet){
+  fish.riverBoundary.position.y=levels.guideY;
+  fish.riverBoundary.visible=(showWaterlineGuide||showBoundary)&&!viewControls?.clean;
+ }else{
+  fish.riverBoundary.position.y=.003;
+  fish.showBoundary(showBoundary&&!viewControls?.clean);
+ }
 }
 function cutoffUI(){
  $('cutoff-height').value=cutoffOffset*100;$('cutoff-height-value').textContent=Number((cutoffOffset*100).toFixed(1))+' cm';$('cutoff-enabled').checked=cutoffEnabled;$('cutoff-guide').checked=showCutoffGuide;
- fish?.setClipping(cutoffEnabled?[cutoffPlane]:[]);applyCutoff();
+ waterUI();fish?.setClipping(underwaterActive()?[waterPlane]:cutoffEnabled?[cutoffPlane]:[]);applyCutoff();
 }
 function fieldUI(){
  $('fish-count').value=amount;$('fish-count-number').value=amount;$('fish-count-value').textContent=amount+' fish';
@@ -107,7 +130,7 @@ function configureField(){zeroSticks();buildCrowd();if(!state.session)previewZoo
 function buildCrowd(){
  if(fish&&fish.seed===fieldSeed&&fish.species===species)fish.configure({count:amount,size:creatureSize,spread:spacing,shape,riverWidth,riverLength});
  else{if(fish){overlay.remove(fish.root);fish.dispose();}fish=new FishField({count:amount,seed:fieldSeed,size:creatureSize,spread:spacing,species,heightSpread,shape,riverWidth,riverLength});overlay.add(fish.root);}
- applyCrowdAlignment();turntableUI();rulerUI();appearanceUI();cutoffUI();refreshFloor();motionUI();lastSyncKey='';
+ applyCrowdAlignment();turntableUI();rulerUI();appearanceUI();fish.riverBoundary.material.color.setHex(underwaterActive()?0x72ddff:0xb8d995);cutoffUI();refreshFloor();motionUI();lastSyncKey='';
 }
 function discardAnchor(){try{state.anchor?.delete();}catch{}state.anchor=null;state.anchorPending=false;}
 function zeroSticks(){
@@ -218,15 +241,15 @@ function render(time,frame){
  const dt=lastTime===null?0:Math.min(.06,(time-lastTime)/1000);lastTime=time;let advance=true;
  if(state.session)advance=frame?processXR(frame):false;
  else{
-  const h=fish.bounds.height,r=fish.bounds.radius,target=startHeight+h*.4;
+  const h=fish.bounds.height,r=fish.bounds.radius,target=underwaterActive()?waterlineOffset-swimDepth-h*.6:startHeight+h*.4;
   const halfFov=Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect)),sphere=Math.hypot(r,h*.75),fit=sphere/Math.sin(halfFov)*1.06*previewZoom,distance=fit*.88;
   const far=Math.max(1000,fit*1.5+r*2);if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
   const {travelX,travelZ}=fish.sim;
   camera.position.set(travelX+Math.sin(previewYaw)*distance,target+fit*.475,travelZ+Math.cos(previewYaw)*distance);camera.lookAt(travelX,target,travelZ);
-  floor.position.set(travelX,0,travelZ);
+  floor.position.set(travelX,underwaterActive()?target-h:0,travelZ);
   groundTexture().offset.set(travelX,-travelZ);
  }
- if(advance){moveWithSticks(dt);steerSwarm();}fish.update(advance&&!document.hidden?dt:0,roamSpeed,playing&&advance&&!document.hidden);scene.updateMatrixWorld(true);applyCutoff();renderer.render(scene,camera);
+ if(advance){moveWithSticks(dt);steerSwarm();}fish.update(advance&&!document.hidden?dt:0,roamSpeed,playing&&advance&&!document.hidden);applyCutoff();scene.updateMatrixWorld(true);renderer.render(scene,camera);
 }
 async function init(){
  renderer=new T.WebGLRenderer({alpha:true,antialias:true});renderer.setClearColor(0x132820,1);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.9;renderer.localClippingEnabled=true;renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');$('viewport').append(renderer.domElement);
@@ -261,6 +284,11 @@ async function init(){
  for(const b of document.querySelectorAll('[data-spread]'))b.onclick=()=>setSpread(b.dataset.spread);
  for(const [id,factor]of [['preview-near',.8],['preview-far',1.25]])$(id).onclick=()=>{previewZoom=clamp(previewZoom*factor,.2,2.5);};$('preview-reset').onclick=()=>{previewZoom=1;previewYaw=.34;};
  canvas.addEventListener('wheel',e=>{if(state.session)return;e.preventDefault();previewZoom=clamp(previewZoom*Math.exp(e.deltaY*.001),.2,2.5);},{passive:false});
+ $('underwater-enabled').onchange=e=>{underwater=e.target.checked;fish.riverBoundary.material.color.setHex(underwaterActive()?0x72ddff:0xb8d995);cutoffUI();};
+ $('waterline-offset').oninput=e=>{waterlineOffset=Number(e.target.value);waterUI();applyCutoff();};
+ $('swim-depth').oninput=e=>{swimDepth=Number(e.target.value);waterUI();applyCutoff();};
+ $('waterline-guide').onchange=e=>{showWaterlineGuide=e.target.checked;applyCutoff();};
+ $('waterline-reset').onclick=()=>{waterlineOffset=0;waterUI();applyCutoff();savePreferences();};
  $('start-height').oninput=e=>{startHeight=Number(e.target.value)/100;zeroSticks();heightUI();sync();};
  $('start').onclick=startAR;$('place').onclick=place;$('quick-place').onclick=place;$('exit').onclick=()=>state.session?.end();$('retable').onclick=resetGround;
  $('ground-method').onchange=e=>{groundMethod=e.target.value;surfaceRay=null;state.candidate=null;overlay.visible=false;placementPrompt();sync();};
@@ -286,7 +314,7 @@ async function init(){
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();state.ready=false;state.session?.end();note('Graphics paused. Reload to restore the fish.');sync();});
  state.ready=true;heightUI();distanceUI();appearanceUI();movementUI();motionUI();$('support').textContent='Animated preview is running. Checking AR support…';
  track('Drag to turn · + to zoom.');note('Preview · '+amount+' fish swimming independently. Start AR to place the field.');sync();resize();renderer.setAnimationLoop(render);document.documentElement.dataset.previewReady='true';$('load-error').hidden=true;
- if(new URL(location.href).searchParams.has('test'))window.__FISH={state,renderer,scene,camera,get field(){return fish;},get overlay(){return overlay;},get config(){return{amount,fieldSeed,spacing,shape,riverWidth,creatureSize,roamSpeed};},get playing(){return playing;},configureField,get levels(){return{startHeight,cutoffOffset,cutoffEnabled,clipY:-cutoffPlane.constant};},get ground(){return{method:groundMethod,distance:groundDistance};},get sticks(){return{move:[...stickMove],turn:[...stickTurn],target:stickTarget,offset:crowdOffset.toArray(),yaw:crowdYaw};},get view(){return{clean:viewControls.clean,revealed:viewControls.revealed};},processXR,place,resetGround,render,togglePlay,restartRoaming};
+ if(new URL(location.href).searchParams.has('test'))window.__FISH={state,renderer,scene,camera,get field(){return fish;},get overlay(){return overlay;},get config(){return{amount,fieldSeed,spacing,shape,riverWidth,creatureSize,roamSpeed};},get playing(){return playing;},configureField,get levels(){return{startHeight,cutoffOffset,cutoffEnabled,clipY:-cutoffPlane.constant,underwater:underwaterActive(),waterlineY:waterPlane.constant,waterlineOffset,swimDepth};},get ground(){return{method:groundMethod,distance:groundDistance};},get sticks(){return{move:[...stickMove],turn:[...stickTurn],target:stickTarget,offset:crowdOffset.toArray(),yaw:crowdYaw};},get view(){return{clean:viewControls.clean,revealed:viewControls.revealed};},processXR,place,resetGround,render,togglePlay,restartRoaming};
  state.supported=await checkARSupport(navigator.xr);$('support').textContent=state.supported?'AR ready · choose a ground spot.':'Animated preview is running. Live AR needs compatible Android Chrome.';sync();
 }
 init().catch(e=>{note('The interactive preview could not load. Retry to reload the 3D view.');window.fishPreviewFailure?.(e?.message||'The 3D renderer could not start.');console.error(e);});
