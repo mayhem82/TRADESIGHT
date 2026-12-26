@@ -5,3 +5,5 @@ The 36 selected book illustrations are individually cropped, optimized WebP asse
 Run python import_story.py, python illustrations.py, node test.mjs, node ground-placement-test.mjs, and node page-turn-test.mjs; build.mjs stages local distribution and hub entry only from valid complete content. No push.
 
 Page turns default to 2.4 seconds, covers 2.88 seconds. The reader can adjust page turning between 1.5 and 5 seconds, without affecting ground placement. The user-selected slow animation is preserved even if the device requests reduced animation; no automatic 160ms fast flip.
+
+Book size is always visible above the placement and reading controls. Continuous 10–500% size control matching Fish and Gremlin Field, with finer one-percent increments and open-width readout (0.28–14 m). Default 100% (2.8 m) unchanged. Resizes around the selected ground anchor.

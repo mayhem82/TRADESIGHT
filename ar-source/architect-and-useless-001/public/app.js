@@ -11,7 +11,7 @@ try{renderer=new T.WebGLRenderer({alpha:true,antialias:true});}catch(e){message(
 renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');renderer.setPixelRatio(Math.min(devicePixelRatio,2.5));renderer.outputColorSpace=T.SRGBColorSpace;viewport.append(renderer.domElement);
 scene.add(group);group.add(visual);scene.add(new T.HemisphereLight(0xfff4e0,0x594032,2.3));const light=new T.DirectionalLight(0xffead0,2.1);light.position.set(-3,6,4);scene.add(light);scene.background=new T.Color(0x241811);
 const guide=new T.Mesh(new T.RingGeometry(.11,.145,40),new T.MeshBasicMaterial({color:0xe6c480,side:T.DoubleSide,depthTest:false}));guide.rotation.x=-Math.PI/2;guide.visible=false;scene.add(guide);
-const width=()=>+$('width').value,side=()=>+$('side').value,yaw=()=>+$('yaw').value*Math.PI/180;
+const width=()=>2.8*Number($('width').value)/100,side=()=>+$('side').value,yaw=()=>+$('yaw').value*Math.PI/180;
 // Local book Z is thickness; rotate -90° around X so pages face the sky.
 const groundBase=.100;
 function random(seed){return ()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}}
@@ -129,7 +129,7 @@ pad.addEventListener('pointerup',e=>{
  if(Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.25){e.preventDefault();turn(dx<0?1:-1);}
 });
 for(const type of ['pointercancel','lostpointercapture'])pad.addEventListener(type,()=>swipe=null);
-function syncControls(){for(const id of ['width','side','yaw'])$(id+'-val').textContent=Number($(id).value).toFixed(id==='yaw'?0:2)+(id==='yaw'?'°':' m');$('page-speed-val').textContent=Number($('page-speed').value).toFixed(1)+' s';}for(const id of ['width','side','yaw','page-speed'])$(id).oninput=syncControls;
+function syncControls(){for(const id of ['side','yaw'])$(id+'-val').textContent=Number($(id).value).toFixed(id==='yaw'?0:2)+(id==='yaw'?'°':' m');$('width-val').textContent=$('width').value+'% · '+width().toFixed(2)+' m';$('page-speed-val').textContent=Number($('page-speed').value).toFixed(1)+' s';}for(const id of ['width','side','yaw','page-speed'])$(id).oninput=syncControls;
 function updateGroundVisual(){
  group.visible=ground.visible&&ground.placed&&!!ground.position;guide.visible=!!ground.candidate&&!ground.placed&&ground.tracking;
  if(guide.visible){guide.position.fromArray(ground.candidate.point);guide.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(...ground.candidate.normal));}

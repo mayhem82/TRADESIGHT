@@ -5,8 +5,9 @@
 <div id="controls">
 <div class="launch"><button id="ar" disabled>Start Ground AR</button><button id="place" hidden>Place book</button><button id="reposition" hidden>Reposition</button></div>
 <div class="turn"><button id="previous" disabled aria-label="Previous spread">‹</button><output id="spread">Front cover</output><button id="next" aria-label="Next spread">›</button></div>
+<div class="book-size-control"><label for="width">Book size</label><input id="width" type="range" min="10" max="500" step="1" value="100" aria-label="Book size percentage"><output id="width-val" for="width">100% · 2.80 m</output></div>
 <details id="settings"><summary>Placement and reading controls</summary>
-<label>Book width (metres) <input id="width" type="range" min=".8" max="6" step=".1" value="2.8"><output id="width-val">2.8 m</output></label>
+
 
 
 <label>Left / right ground adjustment <input id="side" type="range" min="-4" max="4" step=".05" value="0"><output id="side-val">0.0 m</output></label>
