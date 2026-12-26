@@ -1,15 +1,19 @@
 import * as T from 'three';
 import {TITLE,SPREAD_COUNT,validateBook,spreadPages,boundedSpread,spreadLabel} from './book-data.mjs';
 import {leafProfile} from './page-turn.mjs';
+import {GroundPlacement} from './ground-placement.mjs';
 const $=id=>document.getElementById(id), message=s=>$('message').textContent=s;
-let book=null, page=0, drawToken=0, mode='preview', session=null, starting=false, stream=null, ref=null, hitSource=null, latest=null, placed=false, pose=null, position=null, facing=0;
-const viewport=$('viewport'),video=$('camera'),scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.01,100), group=new T.Group(), visual=new T.Group();
+let book=null, page=0, drawToken=0, mode='preview', session=null, starting=false;
+const ground=new GroundPlacement();
+const viewport=$('viewport'),scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.01,100), group=new T.Group(), visual=new T.Group();
 let renderer;
 try{renderer=new T.WebGLRenderer({alpha:true,antialias:true});}catch(e){message('Graphics could not start: '+e.message);throw e;}
 renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');renderer.setPixelRatio(Math.min(devicePixelRatio,2.5));renderer.outputColorSpace=T.SRGBColorSpace;viewport.append(renderer.domElement);
 scene.add(group);group.add(visual);scene.add(new T.HemisphereLight(0xfff4e0,0x594032,2.3));const light=new T.DirectionalLight(0xffead0,2.1);light.position.set(-3,6,4);scene.add(light);scene.background=new T.Color(0x241811);
 const guide=new T.Mesh(new T.RingGeometry(.11,.145,40),new T.MeshBasicMaterial({color:0xe6c480,side:T.DoubleSide,depthTest:false}));guide.rotation.x=-Math.PI/2;guide.visible=false;scene.add(guide);
-const width=()=>+$('width').value,distance=()=>+$('distance').value,height=()=>+$('height').value,side=()=>+$('side').value,yaw=()=>+$('yaw').value*Math.PI/180;
+const width=()=>+$('width').value,side=()=>+$('side').value,yaw=()=>+$('yaw').value*Math.PI/180;
+// Local book Z is thickness; rotate -90° around X so pages face the sky.
+const groundBase=.100;
 function random(seed){return ()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}}
 function canvas(w=1024,h=1360){let c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 function skin(kind,seed=17){const c=canvas(),g=c.getContext('2d'),w=c.width,h=c.height,r=random(seed),leather=kind==='leather';const pixels=g.createImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,edge=Math.min(x,w-x,y,h-y)/65,n=(r()-.5)*16+Math.sin(x*.17+y*.075)*2.4+Math.sin(x*.013)*Math.cos(y*.015)*5,shade=Math.max(0,1-edge)*26;
@@ -24,9 +28,9 @@ const leatherMat=mat(leather),paperMat=mat(paper),frontMat=mat(frontTex),backMat
 function box(w,h,d,m,x,y,z){const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);visual.add(mesh);return mesh;}
 let left,right,coverMesh,closed,spine,leaf=null,turning=false;
 const pageW=1.02,pageH=1.45;
-function panel(sign){let root=new T.Group();root.rotation.y=sign*.09;const blk=new T.Mesh(new T.BoxGeometry(pageW+.055,pageH+.07,.095),leatherMat);blk.position.x=sign*(pageW/2+.012);root.add(blk);const block=new T.Mesh(new T.BoxGeometry(pageW,pageH,.09),paperMat);block.position.set(sign*pageW/2,0,.025);root.add(block);const face=new T.Mesh(new T.PlaneGeometry(pageW,pageH),paperMat);face.position.set(sign*pageW/2,0,.074);root.add(face);visual.add(root);return {root,face};}
+function panel(sign){let root=new T.Group();const blk=new T.Mesh(new T.BoxGeometry(pageW+.055,pageH+.07,.026),leatherMat);blk.position.set(sign*(pageW/2+.012),0,-.087);root.add(blk);const block=new T.Mesh(new T.BoxGeometry(pageW,pageH,.16),paperMat);block.position.set(sign*pageW/2,0,-.006);root.add(block);const face=new T.Mesh(new T.PlaneGeometry(pageW,pageH),paperMat);face.position.set(sign*pageW/2,0,.075);root.add(face);visual.add(root);return {root,face};}
 left=panel(-1);right=panel(1);spine=box(.085,pageH+.04,.20,leatherMat,0,0,0);
-closed=new T.Group();visual.add(closed);const block=new T.Mesh(new T.BoxGeometry(pageW,pageH,.15),paperMat);closed.add(block);const slab=new T.Mesh(new T.BoxGeometry(pageW+.05,pageH+.07,.026),leatherMat);slab.position.z=.09;closed.add(slab);const plane=new T.Mesh(new T.PlaneGeometry(pageW+.05,pageH+.07),frontMat);plane.position.z=.105;closed.add(plane);coverMesh=plane;
+closed=new T.Group();visual.add(closed);const block=new T.Mesh(new T.BoxGeometry(pageW,pageH,.15),paperMat);closed.add(block);const bottom=new T.Mesh(new T.BoxGeometry(pageW+.05,pageH+.07,.026),leatherMat);bottom.position.z=-.087;closed.add(bottom);const slab=new T.Mesh(new T.BoxGeometry(pageW+.05,pageH+.07,.026),leatherMat);slab.position.z=.09;closed.add(slab);const plane=new T.Mesh(new T.PlaneGeometry(pageW+.05,pageH+.07),frontMat);plane.position.z=.105;closed.add(plane);coverMesh=plane;
 function releasePageMaterial(face){if(face.material!==paperMat){face.material.map?.dispose();face.material.dispose();face.material=paperMat;}}
 function wrap(g,txt,x,y,maxWidth,lineHeight,draw){let count=0;for(const p of txt.replace(/\r\n/g,'\n').split('\n')){const words=p.split(/\s+/);let line='';for(const word of words){const test=line?line+' '+word:word;if(g.measureText(test).width>maxWidth&&line){if(draw)g.fillText(line,x,y+count*lineHeight);count++;line=word;}else line=test;}if(draw)g.fillText(line,x,y+count*lineHeight);count++;}return count;}
 function pageCanvas(p,n){const c=skin('paper',31+n),g=c.getContext('2d'),w=c.width,h=c.height;g.textAlign='center';g.font='25px Georgia';g.fillStyle='#5e4327';g.fillText(String(n),w/2,h-46);return {c,g,w,h};}
@@ -70,23 +74,76 @@ function updateBook(b){book=validateBook(b);$('notice').textContent='36 original
 $('import').onchange=async e=>{try{updateBook(JSON.parse(await e.target.files[0].text()));message('Complete book loaded.');}catch(err){message('Book not changed. '+err.message);}};
 fetch('./book.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(b=>{if(b)updateBook(b);}).catch(e=>message('Book source could not load: '+e.message));
 function resize(){if(session)return;const w=viewport.clientWidth,h=viewport.clientHeight;renderer.setSize(Math.max(1,w),Math.max(1,h),false);camera.aspect=w/h;camera.updateProjectionMatrix();}
-function statusMode(next){mode=next;$('mode').textContent=next==='xr'?'World-tracked AR':next==='camera'?'Camera overlay · screen-relative':'Book preview';$('exit').hidden=next==='preview';$('place').hidden=next!=='xr'||placed;$('reposition').hidden=next!=='xr'||!placed;$('camera-mode').disabled=starting||next!=='preview';$('ar').disabled=starting||next!=='preview'||!navigator.xr;document.documentElement.classList.toggle('xr',next==='xr');}
-function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.pause();video.srcObject=null;video.hidden=true;}
-async function overlay(){if(starting||mode!=='preview')return;starting=true;statusMode(mode);try{if(!isSecureContext||!navigator.mediaDevices?.getUserMedia)throw Error('Camera requires HTTPS or localhost.');stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});await attachVideoElement(video,stream);video.hidden=false;scene.background=null;renderer.setClearColor(0,0);placed=true;statusMode('camera');message('Camera is live. This fallback follows the screen; it is not a world anchor.');}catch(e){stopCamera();message('Camera could not start: '+e.message+'. The book preview remains usable.');}finally{starting=false;statusMode(mode);}}
-$('camera-mode').onclick=overlay;
-async function startAR(){if(starting||mode!=='preview')return;starting=true;statusMode(mode);let s;try{if(!navigator.xr)throw Error('World tracking not available. Use Camera overlay.');s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local','dom-overlay'],optionalFeatures:['hit-test'],domOverlay:{root:$('overlay')}});session=s;s.addEventListener('end',finish,{once:true});scene.background=null;renderer.setClearColor(0,0);camera.position.set(0,0,0);camera.quaternion.identity();await renderer.xr.setSession(s);ref=renderer.xr.getReferenceSpace();ref?.addEventListener('reset',()=>{placed=false;position=null;statusMode('xr');});try{const viewer=await s.requestReferenceSpace('viewer');hitSource=await s.requestHitTestSource({space:viewer});}catch{}placed=false;position=null;group.visible=false;statusMode('xr');message(hitSource?'Aim at the ground. Use Place book when the circle appears.':'No ground detection. Place book uses a point in front of you.');}catch(e){if(s&&session===s)await s.end().catch(()=>{});message('World-tracked AR could not start: '+e.message+'. Camera overlay is still available.');}finally{starting=false;statusMode(mode);}}
+function statusMode(next){mode=next;$('mode').textContent=next==='xr'?'Live ground AR':'Book preview · camera-free';$('exit').hidden=next==='preview';$('place').hidden=next!=='xr'||ground.placed;$('place').disabled=!ground.tracking||!ground.candidate;$('reposition').hidden=next!=='xr'||!ground.placed;$('ar').disabled=starting||next!=='preview'||!navigator.xr;$('ar').hidden=next==='xr';$('swipe-pad').hidden=next==='xr'&&!ground.visible;$('side').disabled=next!=='xr'||!ground.placed;$('face').disabled=next!=='xr'||!ground.placed||!ground.tracking;document.documentElement.classList.toggle('xr',next==='xr');}
+const notices={searching:'Aim down at a flat surface and move slowly. Place book becomes available when a ground marker appears.', 'ground-found':'Ground detected. Put the marker on the ground where you want the book, then tap Place book.',placed:'Book fixed flat to the selected ground position. Walk around it. Swipe across the book to turn pages.',anchored:'Book attached flat to the ground anchor. Walk around it. Swipe across the book to turn pages.','tracking-lost':'Tracking paused. Move slowly and keep the ground in view; the book stays hidden until tracking returns.','anchor-lost':'Ground anchor tracking paused. Move slowly to recover, or reposition the book.'};
+let lastStatus='';
+function syncGround(){statusMode('xr');if(lastStatus!==ground.status){lastStatus=ground.status;message(notices[ground.status]||notices.searching);}}
+function resetGround(){ground.clear();$('side').value=0;syncControls();group.visible=false;guide.visible=false;syncGround();}
+async function startAR(){
+ if(starting||mode!=='preview')return;starting=true;statusMode(mode);let s;
+ try{
+  if(!navigator.xr)throw Error('World tracking is not available in this browser.');
+  s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local','dom-overlay','hit-test'],optionalFeatures:['anchors'],domOverlay:{root:$('overlay')}});
+  session=s;group.visible=false;s.addEventListener('end',()=>finish(s),{once:true});s.addEventListener('visibilitychange',()=>{if(session===s&&s.visibilityState!=='visible'){ground.lose();group.visible=guide.visible=false;syncGround();}});
+  scene.background=null;renderer.setClearColor(0,0);camera.position.set(0,0,0);camera.quaternion.identity();await renderer.xr.setSession(s);if(session!==s)return;
+  const ref=renderer.xr.getReferenceSpace();if(!ref)throw Error('A stable local ground reference was unavailable.');
+  const viewer=await s.requestReferenceSpace('viewer');const hitSource=await s.requestHitTestSource({space:viewer});if(session!==s){hitSource.cancel();return;}
+  ground.begin(s,ref,hitSource);ref.addEventListener?.('reset',()=>{if(session===s)resetGround();});
+  lastStatus='';$('side').value=0;syncControls();syncGround();
+ }catch(e){if(s&&session===s)await s.end().catch(()=>{});message('Ground AR could not start: '+e.message+'. Use supported Android Chrome and Google Play Services for AR. The book preview remains available.');}
+ finally{starting=false;statusMode(mode);}
+}
 $('ar').onclick=startAR;
-function finish(){hitSource?.cancel();hitSource=null;session=null;ref=null;pose=null;latest=null;position=null;placed=true;guide.visible=false;scene.background=new T.Color(0x241811);renderer.setClearColor(0x241811,1);group.visible=true;statusMode('preview');resize();}
-$('exit').onclick=()=>{if(session){session.end().catch(e=>message(e.message));}else{stopCamera();finish();}};
-function placeBook(){if(!pose||!latest){message('Move the phone slowly until positional tracking returns.');return;}position=latest.clone();const v=new T.Vector3(pose.transform.position.x,pose.transform.position.y,pose.transform.position.z);facing=Math.atan2(v.x-position.x,v.z-position.z);placed=true;guide.visible=false;statusMode('xr');message('Book placed. Turn pages without moving its anchor.');}
-$('place').onclick=placeBook;$('reposition').onclick=()=>{position=null;placed=false;group.visible=false;statusMode('xr');};
-$('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button,input,summary,dialog,a'))e.preventDefault();});
-$('face').onclick=()=>{if(session&&position&&pose){facing=Math.atan2(pose.transform.position.x-position.x,pose.transform.position.z-position.z);}$('yaw').value=0;syncControls();};
-function syncControls(){for(const id of ['width','distance','height','side','yaw'])$(id+'-val').textContent=Number($(id).value).toFixed(id==='yaw'?0:1)+(id==='yaw'?'°':' m');}for(const id of ['width','distance','height','side','yaw'])$(id).oninput=syncControls;
-function frame(t,xrFrame){animateLeaf(t);if(mode==='xr'){pose=xrFrame?.getViewerPose(ref);if(!pose||pose.emulatedPosition===true){group.visible=false;guide.visible=false;return renderer.render(scene,camera);}const m=new T.Matrix4().fromArray(pose.transform.matrix),o=new T.Vector3().setFromMatrixPosition(m),dir=new T.Vector3(0,0,-1).transformDirection(m);let hit=hitSource&&xrFrame.getHitTestResults(hitSource)[0]?.getPose(ref);latest=hit?new T.Vector3().setFromMatrixPosition(new T.Matrix4().fromArray(hit.transform.matrix)):o.clone().addScaledVector(dir,distance());if(!hit)latest.y=o.y-1.35;guide.position.copy(latest);guide.visible=!placed;group.visible=placed&&!!position;if(position){group.position.copy(position);group.position.addScaledVector(new T.Vector3(Math.cos(facing),0,-Math.sin(facing)),side());group.rotation.y=facing+yaw();}}
+function finish(s){if(session!==s)return;ground.end();session=null;guide.visible=false;scene.background=new T.Color(0x241811);renderer.setClearColor(0x241811,1);group.visible=true;lastStatus='';statusMode('preview');queueMicrotask(resize);}
+$('exit').onclick=()=>session?.end().catch(e=>message(e.message));
+function placeBook(){if(!ground.place(performance.now())){message('No recent ground detection. Aim down and wait for a ground marker.');return;}guide.visible=false;syncGround();}
+$('place').onclick=placeBook;$('reposition').onclick=resetGround;
+$('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button,input,summary,dialog,a,#swipe-pad'))e.preventDefault();});
+$('face').onclick=()=>{if(ground.placed&&ground.tracking&&ground.viewer){const v=ground.viewer,p=ground.position;ground.facing=Math.atan2(v[0]-p[0],v[2]-p[2]);}$('yaw').value=0;syncControls();};
+// The DOM overlay receives touch events during WebXR, while the canvas does
+// not. Start a swipe only when the pointer ray intersects the visible book.
+const pad=$('swipe-pad'),raycaster=new T.Raycaster();let swipe=null;
+function touchIsBook(e){
+ if(!book||turning||!group.visible)return false;
+ const r=pad.getBoundingClientRect();if(r.width<=0||r.height<=0)return false;
+ const ndc=new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);
+ let ray;
+ if(mode==='xr'){
+  if(!ground.visible||!ground.viewMatrix||!ground.projectionMatrix)return false;
+  const world=new T.Matrix4().fromArray(ground.viewMatrix),invProj=new T.Matrix4().fromArray(ground.projectionMatrix).invert();
+  ray=new T.Ray(new T.Vector3().setFromMatrixPosition(world),new T.Vector3(ndc.x,ndc.y,.5).applyMatrix4(invProj).normalize().transformDirection(world));
+ }else{camera.updateMatrixWorld(true);raycaster.setFromCamera(ndc,camera);ray=raycaster.ray.clone();}
+ group.updateMatrixWorld(true);ray.applyMatrix4(visual.matrixWorld.clone().invert());
+ const z=isOpen(page)?.075:.105;
+ if(Math.abs(ray.direction.z)<.0001)return false;
+ const t=(z-ray.origin.z)/ray.direction.z;if(t<0)return false;
+ const point=ray.at(t,new T.Vector3()),halfWidth=(isOpen(page)?pageW+.06:(pageW+.05)/2)+.12;
+ return Math.abs(point.x)<=halfWidth&&Math.abs(point.y)<=pageH/2+.12;
+}
+pad.addEventListener('pointerdown',e=>{
+ if(swipe||!e.isPrimary||e.button!==0||!touchIsBook(e))return;
+ swipe={id:e.pointerId,x:e.clientX,y:e.clientY};try{pad.setPointerCapture(e.pointerId);}catch{}e.preventDefault();
+});
+pad.addEventListener('pointerup',e=>{
+ if(!swipe||swipe.id!==e.pointerId)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;swipe=null;
+ if(Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.25){e.preventDefault();turn(dx<0?1:-1);}
+});
+for(const type of ['pointercancel','lostpointercapture'])pad.addEventListener(type,()=>swipe=null);
+function syncControls(){for(const id of ['width','side','yaw'])$(id+'-val').textContent=Number($(id).value).toFixed(id==='yaw'?0:2)+(id==='yaw'?'°':' m');}for(const id of ['width','side','yaw'])$(id).oninput=syncControls;
+function updateGroundVisual(){
+ group.visible=ground.visible&&ground.placed&&!!ground.position;guide.visible=!!ground.candidate&&!ground.placed&&ground.tracking;
+ if(guide.visible){guide.position.fromArray(ground.candidate.point);guide.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(...ground.candidate.normal));}
+ if(group.visible){const up=new T.Vector3(0,1,0),normal=new T.Vector3(...ground.normal),groundTilt=new T.Quaternion().setFromUnitVectors(up,normal),heading=new T.Quaternion().setFromAxisAngle(up,ground.facing+yaw());group.quaternion.copy(groundTilt).multiply(heading);group.position.fromArray(ground.position);const lateral=new T.Vector3(Math.cos(ground.facing),0,-Math.sin(ground.facing)).applyQuaternion(groundTilt);group.position.addScaledVector(lateral,side());}
+ const scale=width()/(pageW*2+.18);group.scale.setScalar(scale);visual.rotation.set(-Math.PI/2,0,0);visual.position.set(0,groundBase,0);
+}
+function processXR(t,xrFrame){if(!xrFrame){ground.lose();group.visible=guide.visible=false;syncGround();return;}ground.update(xrFrame,t);updateGroundVisual();syncGround();}
+function frame(t,xrFrame){animateLeaf(t);if(mode==='xr'){processXR(t,xrFrame);}else if(session){group.visible=guide.visible=false;}
  else{const w=width(),tangent=Math.tan(camera.fov*Math.PI/360),viewH=viewport.clientHeight||1,top=$('mode').getBoundingClientRect().bottom+10,bottom=$('controls').getBoundingClientRect().top-8,room=Math.max(.16,(bottom-top)/viewH),closedPage=!leaf&&(page===0||page===SPREAD_COUNT+1),worldHeight=w*(pageH+.07)/(pageW*2+.18);
- const fit=mode==='camera'?distance():Math.max(2.0,w*(closedPage?.56:1)/(2*tangent*Math.min(1,camera.aspect))*.98,worldHeight/(2*tangent*room)*1.06);
+ const fit=Math.max(2.0,w*(closedPage?.56:1)/(2*tangent*Math.min(1,camera.aspect))*.98,worldHeight/(2*tangent*room)*1.06);
  const offset=(viewH/2-(top+bottom)/2)/viewH*2*fit*tangent;
- camera.position.set(0,0,fit);camera.lookAt(0,0,0);group.position.set(mode==='camera'?side():0,mode==='camera'?height()-.3:offset,0);group.rotation.y=yaw();group.visible=true;}
- const s=width()/(pageW*2+.18);group.scale.setScalar(s);visual.position.y=mode==='xr'?pageH/2+height()/s:0;renderer.render(scene,camera);}
-window.addEventListener('resize',resize);window.addEventListener('pagehide',()=>{stopCamera();if(session)session.end().catch(()=>{});});resize();statusMode('preview');syncControls();refresh();renderer.setAnimationLoop(frame);document.documentElement.dataset.ready='true';message(navigator.xr?'Use Start AR for world tracking, or Camera overlay if the browser cannot start it.':'World tracking is unavailable here. Camera overlay is screen-relative.');
+ camera.position.set(0,0,fit);camera.lookAt(0,0,0);group.position.set(0,offset,0);group.rotation.set(0,yaw(),0);group.visible=true;group.scale.setScalar(width()/(pageW*2+.18));visual.rotation.set(0,0,0);visual.position.set(0,0,0);}
+ renderer.render(scene,camera);}
+// Test entrypoint uses the same placement controller and rendered transforms as
+// real sessions; it does not make any claim of physical device verification.
+if(new URL(location.href).searchParams.has('test'))window.__BOOK={ground,group,visual,guide,renderer,processXR,updateGroundVisual,statusMode,touchIsBook,animateLeaf,get page(){return page;},get leaf(){return leaf;},get closed(){return closed;},get left(){return left;},get right(){return right;}};
+window.addEventListener('resize',resize);window.addEventListener('pagehide',()=>{if(session)session.end().catch(()=>{});});resize();statusMode('preview');syncControls();refresh();renderer.setAnimationLoop(frame);document.documentElement.dataset.ready='true';message(navigator.xr?'Start Ground AR to place the book on a detected flat surface. The preview is camera-free.':'Ground AR is unavailable in this browser. The camera-free book preview is available.');

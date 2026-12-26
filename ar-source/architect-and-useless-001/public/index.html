@@ -1,21 +1,21 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#241811"><title>The Book of the Architect and Useless</title><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head>
-<body><div id="overlay"><video id="camera" muted playsinline hidden></video><div id="viewport"></div><header><a href="../projects/">AR Suite</a><strong>The Book of the Architect and Useless</strong><button id="exit" hidden>Exit view</button></header>
+<body><div id="overlay"><div id="viewport"></div><div id="swipe-pad" aria-hidden="true"></div><header><a href="../projects/">AR Suite</a><strong>The Book of the Architect and Useless</strong><button id="exit" hidden>Exit view</button></header>
 <div id="mode" role="status">Preparing book…</div>
 <div id="controls">
-<div class="launch"><button id="ar" disabled>Start AR</button><button id="camera-mode" disabled>Camera overlay</button><button id="place" hidden>Place book</button><button id="reposition" hidden>Reposition</button></div>
+<div class="launch"><button id="ar" disabled>Start Ground AR</button><button id="place" hidden>Place book</button><button id="reposition" hidden>Reposition</button></div>
 <div class="turn"><button id="previous" disabled aria-label="Previous spread">‹</button><output id="spread">Front cover</output><button id="next" aria-label="Next spread">›</button></div>
 <details id="settings"><summary>Placement and reading controls</summary>
 <label>Book width (metres) <input id="width" type="range" min=".8" max="6" step=".1" value="2.8"><output id="width-val">2.8 m</output></label>
-<label>Distance (manual / camera overlay) <input id="distance" type="range" min="1" max="10" step=".1" value="3"><output id="distance-val">3.0 m</output></label>
-<label>Height above base <input id="height" type="range" min="0" max="3" step=".05" value=".2"><output id="height-val">0.2 m</output></label>
-<label>Left / right adjustment <input id="side" type="range" min="-4" max="4" step=".05" value="0"><output id="side-val">0.0 m</output></label>
-<label>Turn <input id="yaw" type="range" min="-180" max="180" step="1" value="0"><output id="yaw-val">0°</output></label>
+
+
+<label>Left / right ground adjustment <input id="side" type="range" min="-4" max="4" step=".05" value="0"><output id="side-val">0.0 m</output></label>
+<label>Turn on ground <input id="yaw" type="range" min="-180" max="180" step="1" value="0"><output id="yaw-val">0°</output></label>
 <button id="face">Face me</button><button id="reader">Read full spread</button><label class="import">Load complete book file <input id="import" type="file" accept=".json,application/json"></label>
 </details>
-<p id="notice">Unpublished book. Loading the original story and its illustrations.</p><div id="message" role="status" aria-live="polite"></div>
+<p class="swipe-hint">Swipe left or right on the book to turn pages.</p><p id="notice">Loading the original story and its illustrations.</p><div id="message" role="status" aria-live="polite"></div>
 </div>
 <dialog id="reading"><button id="close-reader">Close reader</button><article id="read-content"></article></dialog>
 <noscript>JavaScript is required. The book will not be displayed.</noscript></div>
-<script src="./vendor/camera-lifecycle.js"></script><script type="module" src="./app.js"></script>
+<script type="module" src="./app.js"></script>
 </body></html>
