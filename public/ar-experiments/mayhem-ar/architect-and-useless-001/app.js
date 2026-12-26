@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {TITLE,SPREAD_COUNT,validateBook,spreadPages,boundedSpread,spreadLabel} from './book-data.mjs';
-import {leafProfile} from './page-turn.mjs';
+import {leafProfile,pageTurnDuration} from './page-turn.mjs';
 import {GroundPlacement} from './ground-placement.mjs';
 const $=id=>document.getElementById(id), message=s=>$('message').textContent=s;
 let book=null, page=0, drawToken=0, mode='preview', session=null, starting=false;
@@ -64,7 +64,7 @@ async function turn(n){if(turning||!book)return;const next=boundedSpread(page+n)
  const front=new T.Mesh(leafGeometry(sign,false,height),new T.MeshBasicMaterial({map:frontMap||paper,side:T.FrontSide}));
  const back=new T.Mesh(leafGeometry(sign,true,height),new T.MeshBasicMaterial({map:backMap||paper,side:T.BackSide}));
  front.frustumCulled=back.frustumCulled=false;front.renderOrder=back.renderOrder=3;
- leaf={front,back,old,mats,next,sign,height,width,cover,start:performance.now(),duration:matchMedia('(prefers-reduced-motion: reduce)').matches?160:680};
+ leaf={front,back,old,mats,next,sign,height,width,cover,start:performance.now(),duration:pageTurnDuration($('page-speed').value,cover)};
  bendLeaf(leaf,0);visual.add(front,back);document.documentElement.dataset.pageTurning='true';
  }catch(e){mats.forEach(freeMat);turning=false;updatePageButtons();message('Page could not turn: '+e.message);}}
 $('previous').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);
@@ -129,7 +129,7 @@ pad.addEventListener('pointerup',e=>{
  if(Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.25){e.preventDefault();turn(dx<0?1:-1);}
 });
 for(const type of ['pointercancel','lostpointercapture'])pad.addEventListener(type,()=>swipe=null);
-function syncControls(){for(const id of ['width','side','yaw'])$(id+'-val').textContent=Number($(id).value).toFixed(id==='yaw'?0:2)+(id==='yaw'?'°':' m');}for(const id of ['width','side','yaw'])$(id).oninput=syncControls;
+function syncControls(){for(const id of ['width','side','yaw'])$(id+'-val').textContent=Number($(id).value).toFixed(id==='yaw'?0:2)+(id==='yaw'?'°':' m');$('page-speed-val').textContent=Number($('page-speed').value).toFixed(1)+' s';}for(const id of ['width','side','yaw','page-speed'])$(id).oninput=syncControls;
 function updateGroundVisual(){
  group.visible=ground.visible&&ground.placed&&!!ground.position;guide.visible=!!ground.candidate&&!ground.placed&&ground.tracking;
  if(guide.visible){guide.position.fromArray(ground.candidate.point);guide.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(...ground.candidate.normal));}

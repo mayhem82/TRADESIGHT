@@ -11,3 +11,8 @@ export function leafProfile(progress,sign,width,segments=32,stiffness=1){
  }
  return out;
 }
+
+// Seconds set by the reader; cover has more inertia than an individual leaf.
+export function pageTurnDuration(seconds=2.4,cover=false){
+ const s=Number(seconds);return Math.round((Number.isFinite(s)?Math.max(1.5,Math.min(5,s)):2.4)*1000*(cover?1.2:1));
+}
