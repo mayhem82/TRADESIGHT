@@ -1,7 +1,9 @@
 // Only actual upward-facing WebXR hit-test results may place the book.
 // A captured local-space position is fixed until deliberate reposition/reset.
 // Native XRAnchor updates supersede the fixed point when supported.
-export const GROUND_NORMAL_MIN=.97;
+// Match the established Fish Field detection threshold; tilt the book to the actual surface.
+export const GROUND_NORMAL_MIN=.7;
+export const HIT_FRESH_MS=400;
 const xyz=m=>[m[12],m[13],m[14]];
 const finite=p=>p?.length===3&&p.every(Number.isFinite);
 const normalOf=m=>{const n=[m[4],m[5],m[6]],len=Math.hypot(...n);return finite(n)&&len>0?n.map(v=>v/len):null;};
@@ -13,7 +15,7 @@ export class GroundPlacement {
   end(){this.clear();try{this.source?.cancel();}catch{};this.session=null;this.reference=null;this.source=null;}
   lose(){this.tracking=false;this.candidate=null;this.viewer=null;this.viewMatrix=null;this.projectionMatrix=null;this.visible=false;this.status='tracking-lost';}
   place(now){
-    if(this.placed||!this.tracking||!this.candidate||!this.viewer||now-this.candidate.time>250)return false;
+    if(this.placed||!this.tracking||!this.candidate||!this.viewer||now-this.candidate.time>HIT_FRESH_MS)return false;
     this.position=this.candidate.point.slice();this.normal=this.candidate.normal.slice();this.facing=Math.atan2(this.viewer[0]-this.position[0],this.viewer[2]-this.position[2]);this.candidate=null;
     this.placed=true;this.visible=true;this.pending=true;this.status='placed';return true;
   }
@@ -23,10 +25,14 @@ export class GroundPlacement {
     if(!pose||pose.emulatedPosition===true||!finite(xyz(pose.transform.matrix))){this.lose();return false;}
     this.tracking=true;this.viewer=xyz(pose.transform.matrix);const view=pose.views?.[0];this.viewMatrix=view?.transform?.matrix||pose.transform.matrix;this.projectionMatrix=view?.projectionMatrix||null;
     if(!this.placed){
-      this.candidate=null;this.visible=false;
+      this.visible=false;let next=null;
       try{for(const hit of frame.getHitTestResults(this.source)){
-        const m=hit.getPose(this.reference)?.transform.matrix,n=m&&normalOf(m);if(n&&m[5]>=GROUND_NORMAL_MIN&&n[1]>=GROUND_NORMAL_MIN&&finite(xyz(m))){this.candidate={point:xyz(m),normal:n,time:now};break;}
+        const m=hit.getPose(this.reference)?.transform.matrix,n=m&&normalOf(m);if(n&&n[1]>=GROUND_NORMAL_MIN&&finite(xyz(m))){next={point:xyz(m),normal:n,time:now};break;}
       }}catch{}
+      // Retain a real, recent hit briefly through transient dropped hit-test frames.
+      // Never create a point from the viewer or permit stale placement.
+      if(next)this.candidate=next;
+      else if(!this.candidate||now-this.candidate.time>HIT_FRESH_MS)this.candidate=null;
       this.status=this.candidate?'ground-found':'searching';return true;
     }
     if(this.anchor){
