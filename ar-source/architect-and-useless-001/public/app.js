@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {TITLE,SPREAD_COUNT,validateBook,spreadPages,boundedSpread,spreadLabel} from './book-data.mjs';
+import {leafProfile} from './page-turn.mjs';
 const $=id=>document.getElementById(id), message=s=>$('message').textContent=s;
 let book=null, page=0, drawToken=0, mode='preview', session=null, starting=false, stream=null, ref=null, hitSource=null, latest=null, placed=false, pose=null, position=null, facing=0;
 const viewport=$('viewport'),video=$('camera'),scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.01,100), group=new T.Group(), visual=new T.Group();
@@ -21,7 +22,7 @@ const leather=texture(skin('leather')),paper=texture(skin('paper')),frontTex=tex
 function mat(map){return new T.MeshStandardMaterial({map,roughness:.93,metalness:0,side:T.DoubleSide});}
 const leatherMat=mat(leather),paperMat=mat(paper),frontMat=mat(frontTex),backMat=mat(backTex);
 function box(w,h,d,m,x,y,z){const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);visual.add(mesh);return mesh;}
-let left,right,coverMesh,closed,spine,turnStarted=0;
+let left,right,coverMesh,closed,spine,leaf=null,turning=false;
 const pageW=1.02,pageH=1.45;
 function panel(sign){let root=new T.Group();root.rotation.y=sign*.09;const blk=new T.Mesh(new T.BoxGeometry(pageW+.055,pageH+.07,.095),leatherMat);blk.position.x=sign*(pageW/2+.012);root.add(blk);const block=new T.Mesh(new T.BoxGeometry(pageW,pageH,.09),paperMat);block.position.set(sign*pageW/2,0,.025);root.add(block);const face=new T.Mesh(new T.PlaneGeometry(pageW,pageH),paperMat);face.position.set(sign*pageW/2,0,.074);root.add(face);visual.add(root);return {root,face};}
 left=panel(-1);right=panel(1);spine=box(.085,pageH+.04,.20,leatherMat,0,0,0);
@@ -32,11 +33,36 @@ function pageCanvas(p,n){const c=skin('paper',31+n),g=c.getContext('2d'),w=c.wid
 async function renderPage(p,n){const {c,g,w,h}=pageCanvas(p,n);g.fillStyle='#2b180c';g.textAlign='left';if(!p){g.font='42px Georgia';g.fillText('Original material pending',90,170);return c;}
  if(p.kind==='text'){let text=p.text.replace(/\*\*([^*]+)\*\*/g,'$1').replace(/\*([^*]+)\*/g,'$1');g.font='bold 50px Georgia';let heading=p.heading;let headCount=wrap(g,heading,75,92,w-150,58,true);let font=60;const maxW=w-150,top=125+headCount*58,bottom=h-100;const maxWord=text.split(/\s+/).reduce((d,v)=>v.length>d.length?v:d,'');for(;font>=13;font--){g.font=font+'px Georgia';if(g.measureText(maxWord).width<=maxW&&wrap(g,text,75,top,maxW,font*1.26,false)*font*1.26 <=bottom-top)break;}if(font<13){g.font='34px Georgia';g.fillText('Full original text in Read full spread',75,top);return c;}wrap(g,text,75,top,maxW,font*1.26,true);}
  else {try{const image=new Image();image.src=p.image;await image.decode();let k=Math.min((w-120)/image.naturalWidth,(h-150)/image.naturalHeight);g.drawImage(image,(w-image.naturalWidth*k)/2,(h-image.naturalHeight*k)/2,image.naturalWidth*k,image.naturalHeight*k);}catch{g.font='34px Georgia';g.fillText('Illustration could not load',75,120);}}return c;}
-async function refresh(){const token=++drawToken, idx=page;const open=idx>0&&idx<=SPREAD_COUNT;closed.visible=!open;left.root.visible=right.root.visible=spine.visible=open;coverMesh.material=idx===SPREAD_COUNT+1?backMat:frontMat;$('previous').disabled=idx===0;$('next').disabled=idx===SPREAD_COUNT+1;$('spread').textContent=spreadLabel(idx);if(!open)return;
- const items=spreadPages(book,idx);const canvases=await Promise.all([renderPage(items[0],idx),renderPage(items[1],idx)]);if(token!==drawToken)return;
- for(const [i,face] of [left.face,right.face].entries()){releasePageMaterial(face);face.material=new T.MeshBasicMaterial({map:texture(canvases[i]),side:T.DoubleSide});}
+const isOpen=i=>i>0&&i<=SPREAD_COUNT;
+function updatePageButtons(){ $('previous').disabled=turning||!book||page===0;$('next').disabled=turning||!book||page===SPREAD_COUNT+1;$('import').disabled=turning;$('reader').disabled=turning; }
+function showPage(idx){const open=isOpen(idx);closed.visible=!open;left.root.visible=right.root.visible=spine.visible=open;coverMesh.material=idx===SPREAD_COUNT+1?backMat:frontMat;$('spread').textContent=spreadLabel(idx);updatePageButtons();}
+async function getSpreadMaterials(idx){if(!isOpen(idx))return [];const items=spreadPages(book,idx),canvases=await Promise.all([renderPage(items[0],idx),renderPage(items[1],idx)]);return canvases.map(c=>new T.MeshBasicMaterial({map:texture(c),side:T.DoubleSide}));}
+function freeMat(m){if(m&&m!==paperMat&&m!==frontMat&&m!==backMat){m.map?.dispose();m.dispose();}}
+async function refresh(){const token=++drawToken,idx=page;showPage(idx);if(!isOpen(idx))return;
+ const mats=await getSpreadMaterials(idx);if(token!==drawToken){mats.forEach(freeMat);return;}for(const [i,face] of [left.face,right.face].entries()){releasePageMaterial(face);face.material=mats[i];}
 }
-function turn(n){const next=boundedSpread(page+n);if(next===page)return;page=next;turnStarted=performance.now();refresh().catch(e=>message(e.message));}
+function leafGeometry(sign,back=false,height=pageH){const segments=32,g=new T.BufferGeometry(),uv=[],pos=new Float32Array((segments+1)*6),idx=[];for(let i=0;i<=segments;i++){const u=i/segments,frontU=sign>0?u:1-u;uv.push(back?1-frontU:frontU,0,back?1-frontU:frontU,1);if(i<segments){const a=i*2,b=a+2;if(sign>0)idx.push(a,b,a+1,b,b+1,a+1);else idx.push(a,a+1,b,b,a+1,b+1);}}g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);return g;}
+function bendLeaf(l,p){const points=leafProfile(p,l.sign,l.width,32,l.cover?.38:1);for(const g of [l.front.geometry,l.back.geometry]){const a=g.attributes.position;for(let i=0;i<points.length;i++){const [x,z]=points[i];a.setXYZ(i*2,x,-l.height/2,z);a.setXYZ(i*2+1,x,l.height/2,z);}a.needsUpdate=true;g.computeBoundingSphere();}}
+function finishTurn(){const l=leaf;if(!l)return;visual.remove(l.front,l.back);for(const m of [l.front,l.back]){m.geometry.dispose();m.material.dispose();}page=l.next;
+ if(isOpen(page)){left.face.material=l.mats[0];right.face.material=l.mats[1];}else{left.face.material=right.face.material=paperMat;}
+ l.old.forEach(freeMat);leaf=null;turning=false;document.documentElement.dataset.pageTurning='false';showPage(page);}
+function animateLeaf(t){if(!leaf)return;let elapsed=(t-leaf.start)/leaf.duration;let p=Math.max(0,Math.min(1,elapsed));bendLeaf(leaf,p);if(p>=1)finishTurn();}
+async function turn(n){if(turning||!book)return;const next=boundedSpread(page+n);if(next===page)return;turning=true;updatePageButtons();const token=++drawToken;let mats=[];
+ try{mats=await getSpreadMaterials(next);if(token!==drawToken){mats.forEach(freeMat);turning=false;updatePageButtons();return;}
+ const old=[left.face.material,right.face.material],fromOpen=isOpen(page),toOpen=isOpen(next),sign=n>0?1:-1,frontMap=fromOpen?(sign>0?old[1].map:old[0].map):(page===0?frontTex:backTex),backMap=toOpen?(sign>0?mats[0].map:mats[1].map):(next===0?frontTex:backTex),cover=!fromOpen||!toOpen;
+ // Under the turning sheet the incoming page is already visible. The outgoing
+ // opposite page remains until the leaf crosses the spine.
+ closed.visible=false;left.root.visible=right.root.visible=spine.visible=true;
+ if(!fromOpen){left.face.material=right.face.material=paperMat;}
+ if(toOpen){if(sign>0)right.face.material=mats[1];else left.face.material=mats[0];}
+ else{if(sign>0)right.face.material=paperMat;else left.face.material=paperMat;}
+ const height=cover?pageH+.035:pageH,width=cover?pageW+.027:pageW;
+ const front=new T.Mesh(leafGeometry(sign,false,height),new T.MeshBasicMaterial({map:frontMap||paper,side:T.FrontSide}));
+ const back=new T.Mesh(leafGeometry(sign,true,height),new T.MeshBasicMaterial({map:backMap||paper,side:T.BackSide}));
+ front.frustumCulled=back.frustumCulled=false;front.renderOrder=back.renderOrder=3;
+ leaf={front,back,old,mats,next,sign,height,width,cover,start:performance.now(),duration:matchMedia('(prefers-reduced-motion: reduce)').matches?160:680};
+ bendLeaf(leaf,0);visual.add(front,back);document.documentElement.dataset.pageTurning='true';
+ }catch(e){mats.forEach(freeMat);turning=false;updatePageButtons();message('Page could not turn: '+e.message);}}
 $('previous').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);
 function renderReader(){const holder=$('read-content');holder.replaceChildren();if(page===0||page===SPREAD_COUNT+1){const h=document.createElement('h2');h.textContent=page===0?TITLE:'Back cover';holder.append(h);}else for(const p of spreadPages(book,page)){const pane=document.createElement('section');if(p.kind==='text'){const h=document.createElement('h2');h.textContent=p.heading;const t=document.createElement('div');t.textContent=p.text;pane.append(h,t);}else{const im=document.createElement('img');im.src=p.image;im.alt=p.alt||'Original page illustration';pane.append(im);}holder.append(pane);}if(!book&&page>0&&page<=SPREAD_COUNT)holder.textContent='Original content has not yet arrived.';$('reading').showModal();}
 $('reader').onclick=renderReader;$('close-reader').onclick=()=>$('reading').close();
@@ -57,10 +83,10 @@ $('place').onclick=placeBook;$('reposition').onclick=()=>{position=null;placed=f
 $('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button,input,summary,dialog,a'))e.preventDefault();});
 $('face').onclick=()=>{if(session&&position&&pose){facing=Math.atan2(pose.transform.position.x-position.x,pose.transform.position.z-position.z);}$('yaw').value=0;syncControls();};
 function syncControls(){for(const id of ['width','distance','height','side','yaw'])$(id+'-val').textContent=Number($(id).value).toFixed(id==='yaw'?0:1)+(id==='yaw'?'°':' m');}for(const id of ['width','distance','height','side','yaw'])$(id).oninput=syncControls;
-function frame(t,xrFrame){if(mode==='xr'){pose=xrFrame?.getViewerPose(ref);if(!pose||pose.emulatedPosition===true){group.visible=false;guide.visible=false;return renderer.render(scene,camera);}const m=new T.Matrix4().fromArray(pose.transform.matrix),o=new T.Vector3().setFromMatrixPosition(m),dir=new T.Vector3(0,0,-1).transformDirection(m);let hit=hitSource&&xrFrame.getHitTestResults(hitSource)[0]?.getPose(ref);latest=hit?new T.Vector3().setFromMatrixPosition(new T.Matrix4().fromArray(hit.transform.matrix)):o.clone().addScaledVector(dir,distance());if(!hit)latest.y=o.y-1.35;guide.position.copy(latest);guide.visible=!placed;group.visible=placed&&!!position;if(position){group.position.copy(position);group.position.addScaledVector(new T.Vector3(Math.cos(facing),0,-Math.sin(facing)),side());group.rotation.y=facing+yaw();}}
- else{const w=width(),tangent=Math.tan(camera.fov*Math.PI/360),viewH=viewport.clientHeight||1,top=$('mode').getBoundingClientRect().bottom+10,bottom=$('controls').getBoundingClientRect().top-8,room=Math.max(.16,(bottom-top)/viewH),closedPage=page===0||page===SPREAD_COUNT+1,worldHeight=w*(pageH+.07)/(pageW*2+.18);
+function frame(t,xrFrame){animateLeaf(t);if(mode==='xr'){pose=xrFrame?.getViewerPose(ref);if(!pose||pose.emulatedPosition===true){group.visible=false;guide.visible=false;return renderer.render(scene,camera);}const m=new T.Matrix4().fromArray(pose.transform.matrix),o=new T.Vector3().setFromMatrixPosition(m),dir=new T.Vector3(0,0,-1).transformDirection(m);let hit=hitSource&&xrFrame.getHitTestResults(hitSource)[0]?.getPose(ref);latest=hit?new T.Vector3().setFromMatrixPosition(new T.Matrix4().fromArray(hit.transform.matrix)):o.clone().addScaledVector(dir,distance());if(!hit)latest.y=o.y-1.35;guide.position.copy(latest);guide.visible=!placed;group.visible=placed&&!!position;if(position){group.position.copy(position);group.position.addScaledVector(new T.Vector3(Math.cos(facing),0,-Math.sin(facing)),side());group.rotation.y=facing+yaw();}}
+ else{const w=width(),tangent=Math.tan(camera.fov*Math.PI/360),viewH=viewport.clientHeight||1,top=$('mode').getBoundingClientRect().bottom+10,bottom=$('controls').getBoundingClientRect().top-8,room=Math.max(.16,(bottom-top)/viewH),closedPage=!leaf&&(page===0||page===SPREAD_COUNT+1),worldHeight=w*(pageH+.07)/(pageW*2+.18);
  const fit=mode==='camera'?distance():Math.max(2.0,w*(closedPage?.56:1)/(2*tangent*Math.min(1,camera.aspect))*.98,worldHeight/(2*tangent*room)*1.06);
  const offset=(viewH/2-(top+bottom)/2)/viewH*2*fit*tangent;
  camera.position.set(0,0,fit);camera.lookAt(0,0,0);group.position.set(mode==='camera'?side():0,mode==='camera'?height()-.3:offset,0);group.rotation.y=yaw();group.visible=true;}
- const s=width()/(pageW*2+.18);group.scale.setScalar(s);visual.position.y=mode==='xr'?pageH/2+height()/s:0;const pct=Math.min(1,(t-turnStarted)/300);visual.rotation.y=pct<1?Math.sin(pct*Math.PI)*.07:0;renderer.render(scene,camera);}
+ const s=width()/(pageW*2+.18);group.scale.setScalar(s);visual.position.y=mode==='xr'?pageH/2+height()/s:0;renderer.render(scene,camera);}
 window.addEventListener('resize',resize);window.addEventListener('pagehide',()=>{stopCamera();if(session)session.end().catch(()=>{});});resize();statusMode('preview');syncControls();refresh();renderer.setAnimationLoop(frame);document.documentElement.dataset.ready='true';message(navigator.xr?'Use Start AR for world tracking, or Camera overlay if the browser cannot start it.':'World tracking is unavailable here. Camera overlay is screen-relative.');

@@ -12,7 +12,9 @@ with sync_playwright() as p:
  # All 36 SVGs decode, all 36 reader contents match the source byte-for-byte.
  decoded=page.evaluate('''async () => {const b=await (await fetch('./book.json')).json();return await Promise.all(b.spreads.map(async p=>{let i=new Image();i.src=p.image;await i.decode();return [p.number,i.naturalWidth,i.naturalHeight]}))}''')
  assert len(decoded)==36 and all(w==900 and h==1000 for _,w,h in decoded)
- page.locator('#next').click();page.wait_for_timeout(650);assert page.locator('#spread').text_content()=='Story page 1 / 36';page.screenshot(path='spread-phone.png')
+ page.locator('#next').click();page.wait_for_function("document.getElementById('spread').textContent==='Story page 1 / 36' && document.documentElement.dataset.pageTurning==='false'");assert page.locator('#spread').text_content()=='Story page 1 / 36';page.screenshot(path='spread-phone.png')
+ page.locator('#next').click();page.wait_for_function("document.documentElement.dataset.pageTurning==='true'");page.wait_for_timeout(240);page.screenshot(path='page-turn-phone.png');page.wait_for_function("document.getElementById('spread').textContent==='Story page 2 / 36'")
+ page.locator('#previous').click();page.wait_for_function("document.documentElement.dataset.pageTurning==='true'");page.wait_for_function("document.getElementById('spread').textContent==='Story page 1 / 36'")
  page.locator('#settings summary').click()
  for i in range(36):
   assert page.locator('#spread').text_content()==f'Story page {i+1} / 36'
@@ -22,6 +24,8 @@ with sync_playwright() as p:
   assert page.locator('#read-content img').get_attribute('src')==book['spreads'][i]['image']
   page.locator('#close-reader').click()
   page.locator('#next').click()
+  expected=f'Story page {i+2} / 36' if i<35 else 'Back cover'
+  page.wait_for_function("(s)=>document.getElementById('spread').textContent===s && document.documentElement.dataset.pageTurning==='false'",arg=expected)
  assert page.locator('#spread').text_content()=='Back cover';assert page.locator('#next').is_disabled()
  page.locator('#settings summary').click()
  if page.locator('#ar').is_enabled():
