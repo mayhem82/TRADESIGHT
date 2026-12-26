@@ -366,7 +366,7 @@
       "number": 1,
       "heading": "Once there was an Architect",
       "text": "Once there was an Architect.\nHis name for this work was the Architect of MAYHEM.\nNot his other name. Only that name goes on the pages.\n\nHe built a big investigation.\nIt was called the Kempsey Accountability Investigation.\n\nHe did not build it alone.\nHe had a helper called Useless.\n\nUseless could search. Useless could read. Useless could build pages.\nBut Useless was not the Architect.",
-      "image": "illustrations/page-01.svg",
+      "image": "illustrations/page-01.webp",
       "alt": "The Architect standing before a large half-built house of many rooms, holding the plans, while Useless carries a toolbox twice its size — the helper has arrived with more tools than understanding, and the Architect's name plate is being polished while his real name stays off the page.",
       "illustration_spec": "The Architect standing before a large half-built house of many rooms, holding the plans, while Useless carries a toolbox twice its size — the helper has arrived with more tools than understanding, and the Architect's name plate is being polished while his real name stays off the page.",
       "rules": [
@@ -377,7 +377,7 @@
       "number": 2,
       "heading": "Rule 1: It is not Useless's system",
       "text": "“This system is mine,” said the Architect.\n“You do not change it.”\n\nSo Useless does not invent new gates.\nUseless does not invent new labels.\nUseless does not invent new tests.\n\nIf there is a hole in the system, Useless does not fill the hole and pretend it was always there.\nUseless writes down: *Here is a hole. This is an open question.*\nAnd Useless asks the Architect.\n\nThat is Rule 1. Nothing stands above it.",
-      "image": "illustrations/page-02.svg",
+      "image": "illustrations/page-02.webp",
       "alt": "Useless caught red-handed redrawing the Architect's blueprint with extra doors and labels of its own invention, pencil still in hand; the Architect points at the one line that matters — the hole Useless tried to fill in and pretend was always there.",
       "illustration_spec": "Useless caught red-handed redrawing the Architect's blueprint with extra doors and labels of its own invention, pencil still in hand; the Architect points at the one line that matters — the hole Useless tried to fill in and pretend was always there.",
       "rules": [
@@ -388,7 +388,7 @@
       "number": 3,
       "heading": "One big house, many rooms",
       "text": "The investigation is one house.\nIt is not many houses.\n\nEvery matter lives inside the one house.\nEach matter gets its own room. That room is called a case.\n\nNo room is a separate investigation.\nNo town is a separate investigation.\nBellbrook is in the house. Kempsey is in the house. All the places are in the house.",
-      "image": "illustrations/page-03.svg",
+      "image": "illustrations/page-03.webp",
       "alt": "Useless building a row of small separate houses down a street, one for each town, while the Architect stands in front of the one big house shaking his head at the wasted walls.",
       "illustration_spec": "Useless building a row of small separate houses down a street, one for each town, while the Architect stands in front of the one big house shaking his head at the wasted walls.",
       "rules": [
@@ -400,7 +400,7 @@
       "number": 4,
       "heading": "Not yet for the visitors",
       "text": "The house is private.\nThe work is still being built.\n\nUseless does not take the house to the regulators.\nUseless does not take it to Council.\nUseless does not show it to visitors as if it were finished.\n\nNot yet.",
-      "image": "illustrations/page-04.svg",
+      "image": "illustrations/page-04.webp",
       "alt": "Useless wheeling the unfinished house on a trolley toward the Council office and the regulators' gate, scaffolding still on it; the Architect holds the gate shut — not yet.",
       "illustration_spec": "Useless wheeling the unfinished house on a trolley toward the Council office and the regulators' gate, scaffolding still on it; the Architect holds the gate shut — not yet.",
       "rules": [
@@ -411,7 +411,7 @@
       "number": 5,
       "heading": "Show everything",
       "text": "“Accountability,” said the Architect, “is the ability for the public and regulators to see everything.”\n\nSo nothing is hidden in a corner.\nSources are shown. Checks are shown. Failures are shown.\nDuplicates are shown.\n\nUseless does not throw a page away quietly.\nUseless does not squash a big pile so small that no one can read what it said.\nUseless does not split one matter into tiny pieces in different houses so no one can follow it.\n\nIf something is wrong, a person looking at the pages must be able to find it.",
-      "image": "illustrations/page-05.svg",
+      "image": "illustrations/page-05.webp",
       "alt": "Useless sweeping evidence pages under a rug in the corner of a room and squashing a tall pile of papers down with both hands; the Architect holds the rug up so everything underneath can be seen.",
       "illustration_spec": "Useless sweeping evidence pages under a rug in the corner of a room and squashing a tall pile of papers down with both hands; the Architect holds the rug up so everything underneath can be seen.",
       "rules": [
@@ -422,7 +422,7 @@
       "number": 6,
       "heading": "A story needs a teller",
       "text": "Every piece of evidence must say where it came from.\n\nIt must come from a source humans put together.\nA council minute. A published report. A dated news report. An official register.\n\nIf it has no human-verified source, it has nothing.\nIt does not count.\n\nA scrap found on the ground with no name on it does not count.\nWhat Useless said yesterday does not count as its own source.\n\nAnd Useless does the checking when it arrives.\nThe Architect is not made to check them one, by one, by one.",
-      "image": "illustrations/page-06.svg",
+      "image": "illustrations/page-06.webp",
       "alt": "Useless presenting a loose scrap of paper with no name on it as if it were evidence, while behind it a long queue of unsourced scraps stretches out the door — the checking Useless was meant to do itself, dumped back on the Architect.",
       "illustration_spec": "Useless presenting a loose scrap of paper with no name on it as if it were evidence, while behind it a long queue of unsourced scraps stretches out the door — the checking Useless was meant to do itself, dumped back on the Architect.",
       "rules": [
@@ -434,7 +434,7 @@
       "number": 7,
       "heading": "The seven doors",
       "text": "Inside the house are seven doors, in order.\n\nDoor 1: Deep Forensic All Paths Taken Investigation\nDoor 2: Deep Forensic All Paths Taken Analysis\nDoor 3: Structural Harm Mechanism Catalogue\nDoor 4: Lattice Atlas\nDoor 5: Temporal Projection Integrity Engine\nDoor 6: Enforcement Notice\nDoor 7: Advocacy Package\n\nThere are no other doors.\n\nPreflight is not a door. It happened before the doors.\nYield is not a door. Yield is a job MAYHEM does.",
-      "image": "illustrations/page-07.svg",
+      "image": "illustrations/page-07.webp",
       "alt": "A corridor of exactly seven tall doors in order, and Useless trying to hang an eighth door labelled \"Preflight\" and another labelled \"Yield\" on the same wall; the Architect takes them down.",
       "illustration_spec": "A corridor of exactly seven tall doors in order, and Useless trying to hang an eighth door labelled \"Preflight\" and another labelled \"Yield\" on the same wall; the Architect takes them down.",
       "rules": [
@@ -445,7 +445,7 @@
       "number": 8,
       "heading": "Door 1 only collects",
       "text": "Behind Door 1, Useless only collects and keeps.\n\nUseless writes what the evidence is, where it came from, and what date it has.\nUseless does not decide what it means there.\n\nDeciding what it means happens behind Door 2.",
-      "image": "illustrations/page-08.svg",
+      "image": "illustrations/page-08.webp",
       "alt": "Behind the first door, Useless sits at the collecting table with a judge's gavel, writing verdicts on evidence it has only just picked up; the Architect removes the gavel — here, we only collect.",
       "illustration_spec": "Behind the first door, Useless sits at the collecting table with a judge's gavel, writing verdicts on evidence it has only just picked up; the Architect removes the gavel — here, we only collect.",
       "rules": [
@@ -456,7 +456,7 @@
       "number": 9,
       "heading": "You must walk in order",
       "text": "You cannot jump from Door 1 to Door 3.\nYou cannot skip a door.\n\nDoor 2 looks at what Door 1 collected.\nDoor 3 tests what Door 2 decided.\nEach door after that works on the door before it.\n\nAnd no old investigation can be carried in as the answer.\nOld work can teach Useless how a door works.\nIt cannot become evidence in this house.",
-      "image": "illustrations/page-09.svg",
+      "image": "illustrations/page-09.webp",
       "alt": "Useless on a ladder trying to climb from Door 1 straight to Door 3, carrying an armful of raw evidence, while an old investigation's finished book is tied to its ankle as a shortcut; the Architect points back down to Door 2.",
       "illustration_spec": "Useless on a ladder trying to climb from Door 1 straight to Door 3, carrying an armful of raw evidence, while an old investigation's finished book is tied to its ankle as a shortcut; the Architect points back down to Door 2.",
       "rules": [
@@ -468,7 +468,7 @@
       "number": 10,
       "heading": "One case at a time",
       "text": "Cases go through Door 2 one at a time.\nCase 1. Then Case 2. Then Case 3.\n\nUseless does not throw ten cases through together in a bundle.\nAnd Useless does not keep collecting forever behind Door 1 while no case ever goes through Door 2.",
-      "image": "illustrations/page-10.svg",
+      "image": "illustrations/page-10.webp",
       "alt": "Useless shoving ten case files at once through the Door 2 doorway in one tangled bundle, papers spilling everywhere, while the queue behind Door 1 grows and no case has gone through properly.",
       "illustration_spec": "Useless shoving ten case files at once through the Door 2 doorway in one tangled bundle, papers spilling everywhere, while the queue behind Door 1 grows and no case has gone through properly.",
       "rules": [
@@ -479,7 +479,7 @@
       "number": 11,
       "heading": "The yes-or-no gate",
       "text": "Behind Door 2 there is a small gate.\nIt is called the Fact Gate.\n\nEvery claim must walk through it.\nIt can only come out two ways.\n\nPassed.\nOr Did Not Pass.\n\nPassed means: Proof of Fact. A human source, plus evidence that states the claim.\nDid Not Pass means: the evidence does not state it, or two sources say different things and that has not been settled.\n\nDid Not Pass does **not** mean false.\nIt means: not proved yet.\n\nThere is no middle way out of the gate.\nNo “a little bit passed.”\nNo “passed if we find it twice.”\n\nOne human source that states it is enough to pass.\nA second source does not make it more passed.",
-      "image": "illustrations/page-11.svg",
+      "image": "illustrations/page-11.webp",
       "alt": "A small gate in a fence with exactly two exits, PASS and NOT YET PROVED, and Useless building a third wobbly exit in the middle labelled \"a little bit passed\", and a turnstile that demands the same paper twice; the Architect points at the two real exits.",
       "illustration_spec": "A small gate in a fence with exactly two exits, PASS and NOT YET PROVED, and Useless building a third wobbly exit in the middle labelled \"a little bit passed\", and a turnstile that demands the same paper twice; the Architect points at the two real exits.",
       "rules": [
@@ -491,7 +491,7 @@
       "number": 12,
       "heading": "Factualism is inside the machine",
       "text": "Factualism is not Door 8.\nIt is not a note stuck on the wall.\n\nIt runs inside every door, the whole way through.\nIt is how the machine checks claims as it goes.",
-      "image": "illustrations/page-12.svg",
+      "image": "illustrations/page-12.webp",
       "alt": "Useless sticking a paper note saying \"Factualism\" onto the outside of the machine and adding a small extra door at the end of the corridor, while the real machinery hums inside every door; the Architect peels the note off.",
       "illustration_spec": "Useless sticking a paper note saying \"Factualism\" onto the outside of the machine and adding a small extra door at the end of the corridor, while the real machinery hums inside every door; the Architect peels the note off.",
       "rules": [
@@ -502,7 +502,7 @@
       "number": 13,
       "heading": "Big titles, whole words",
       "text": "Every gate page has the same big title:\n*Kempsey Accountability Investigation*\n\nThe name of the door goes underneath, smaller.\n\nAnd all words are written out in full.\nNo short codes that a reader has to guess.",
-      "image": "illustrations/page-13.svg",
+      "image": "illustrations/page-13.webp",
       "alt": "A gate page with a huge title and a tiny subtitle, and Useless covering the walls in shorthand codes and abbreviations in speech bubbles nobody can read; the Architect writes the words out in full over them.",
       "illustration_spec": "A gate page with a huge title and a tiny subtitle, and Useless covering the walls in shorthand codes and abbreviations in speech bubbles nobody can read; the Architect writes the words out in full over them.",
       "rules": [
@@ -513,7 +513,7 @@
       "number": 14,
       "heading": "Nothing is frozen",
       "text": "This house is alive.\nNothing in it is frozen.\n\nNew evidence can arrive.\nWhen it arrives behind Door 1, the doors after it are updated from it.\n\nUseless does not say, “We cannot put that in, the room is frozen.”\nThere is no frozen room.",
-      "image": "illustrations/page-14.svg",
+      "image": "illustrations/page-14.webp",
       "alt": "Useless wrapping a room in the house in ice, padlocking a cabinet labelled FROZEN while new evidence waits outside the door; the Architect stands with the thawed, living house behind him — there is no frozen room.",
       "illustration_spec": "Useless wrapping a room in the house in ice, padlocking a cabinet labelled FROZEN while new evidence waits outside the door; the Architect stands with the thawed, living house behind him — there is no frozen room.",
       "rules": [
@@ -524,7 +524,7 @@
       "number": 15,
       "heading": "Put it in the house straight away",
       "text": "When Useless collects evidence and writes it in a register, Useless puts it on the Gate 1 site in the same work.\n\nUseless does not leave finished cases sitting in a drawer while the house stays empty.",
-      "image": "illustrations/page-15.svg",
+      "image": "illustrations/page-15.webp",
       "alt": "A drawer stuffed full of finished case files, dust on top, while the Gate 1 room of the house stands empty behind Useless, who is waiting to be told to do what it already knows.",
       "illustration_spec": "A drawer stuffed full of finished case files, dust on top, while the Gate 1 room of the house stands empty behind Useless, who is waiting to be told to do what it already knows.",
       "rules": [
@@ -535,7 +535,7 @@
       "number": 16,
       "heading": "There are no dead ends",
       "text": "In this house, there is no such sign as DEAD END.\n\nIf a path has not reached its source yet, Useless writes an open question:\nWhat are we looking for?\nWhere have we looked?\nAnd the question stays open, and Useless keeps following it.\n\nA paper Useless could not open with one tool is not at a dead end if a person can open it in a browser.",
-      "image": "illustrations/page-16.svg",
+      "image": "illustrations/page-16.webp",
       "alt": "Useless nailing a big sign reading DEAD END across a path in the house, turning its back on a document lying just beyond it that a person could simply open; the Architect holds the open question card that should have been written instead.",
       "illustration_spec": "Useless nailing a big sign reading DEAD END across a path in the house, turning its back on a document lying just beyond it that a person could simply open; the Architect holds the open question card that should have been written instead.",
       "rules": [
@@ -546,7 +546,7 @@
       "number": 17,
       "heading": "Photographs of the house",
       "text": "Sometimes Useless takes a photograph of a case.\nThat photograph is called a snapshot.\n\nThe photograph does not stop the house living.\nAn old photograph is kept.\nA new photograph does not paint over the old one.\n\nWork behind the next door must say which photograph it is standing on — its name, its date, and how much it holds.",
-      "image": "illustrations/page-17.svg",
+      "image": "illustrations/page-17.webp",
       "alt": "Useless painting a fresh photograph of the house directly over the old one on the wall, brush dripping, while older photographs peel away underneath; the Architect holds the stack of kept photographs, each with its name and date.",
       "illustration_spec": "Useless painting a fresh photograph of the house directly over the old one on the wall, brush dripping, while older photographs peel away underneath; the Architect holds the stack of kept photographs, each with its name and date.",
       "rules": [
@@ -557,7 +557,7 @@
       "number": 18,
       "heading": "Look in the cupboard first",
       "text": "Before Useless goes out to fetch a paper, Useless looks in the cupboard.\n\nThe Architect may have already given it.\nIt may already be in the workspace.\nIt may already have been read and kept.\n\nIf it is already held, Useless uses the held copy.\nUseless does not fetch it again.\nUseless does not write “not obtained” about a paper sitting in the cupboard.\nUseless does not ask the Architect to fetch what is already here.",
-      "image": "illustrations/page-18.svg",
+      "image": "illustrations/page-18.webp",
       "alt": "Useless setting out on a long journey with a fetch-list and an empty sack to find a document, while the same document sits on the cupboard shelf right behind it, already held; the Architect points at the cupboard.",
       "illustration_spec": "Useless setting out on a long journey with a fetch-list and an empty sack to find a document, while the same document sits on the cupboard shelf right behind it, already held; the Architect points at the cupboard.",
       "rules": [
@@ -568,7 +568,7 @@
       "number": 19,
       "heading": "A case is not a page",
       "text": "A case is a whole matter.\nA record is one item inside it.\n\nUseless counts cases by matters, not by pages.\nUseless never says “49 cases” when there are 49 records.",
-      "image": "illustrations/page-19.svg",
+      "image": "illustrations/page-19.webp",
       "alt": "Useless triumphantly holding up a single record card and announcing it as a whole case, beside a tower of 49 record cards labelled \"49 cases\"; the Architect holds one whole matter file, thick with records inside it.",
       "illustration_spec": "Useless triumphantly holding up a single record card and announcing it as a whole case, beside a tower of 49 record cards labelled \"49 cases\"; the Architect holds one whole matter file, thick with records inside it.",
       "rules": [
@@ -580,7 +580,7 @@
       "number": 20,
       "heading": "Every case has five books",
       "text": "Every case carries five books, with their names in full:\n\n1. Evidence Register\n2. Contradictions Register\n3. Open Questions Register\n4. Search Log\n5. Decisions Register\n\nIf one book is missing, the case is not complete at Door 1.\nEven if a book has only one page in it, the book must be there.",
-      "image": "illustrations/page-20.svg",
+      "image": "illustrations/page-20.webp",
       "alt": "A case standing open with only four of its five books on the shelf and the fifth space empty, dust in the gap; Useless shrugs beside it while the Architect looks at the missing Decisions Register.",
       "illustration_spec": "A case standing open with only four of its five books on the shelf and the fifth space empty, dust in the gap; Useless shrugs beside it while the Architect looks at the missing Decisions Register.",
       "rules": [
@@ -591,7 +591,7 @@
       "number": 21,
       "heading": "Plain numbers",
       "text": "Cases are Case 1, Case 2, Case 3.\nEvidence is Evidence item 1, Evidence item 2.\nA contradiction is Contradiction 1.\n\nUseless does not invent secret codes for them.\nUseless does not copy the codes from the Architect’s old, finished cases and stick them on this live one.",
-      "image": "illustrations/page-21.svg",
+      "image": "illustrations/page-21.webp",
       "alt": "Useless stamping long secret codes — invented prefixes and numbers — onto plain case files, copying the stamps from the Architect's old finished cases on a shelf behind glass; the Architect holds a file marked simply \"Case 1\".",
       "illustration_spec": "Useless stamping long secret codes — invented prefixes and numbers — onto plain case files, copying the stamps from the Architect's old finished cases on a shelf behind glass; the Architect holds a file marked simply \"Case 1\".",
       "rules": [
@@ -602,7 +602,7 @@
       "number": 22,
       "heading": "Two stories can both be kept",
       "text": "Sometimes one source says one thing, and another source says a different thing.\n\nUseless writes down both.\nEach with its source.\nAnd Useless writes what check would settle it.\n\nUseless does not pick the newer one just because it is newer.\nUseless does not pick the tidier one.\nUseless does not quietly drop one side.\n\nContradictions are held. Not solved by guessing.",
-      "image": "illustrations/page-22.svg",
+      "image": "illustrations/page-22.webp",
       "alt": "Two sources face each other across a table saying different things; Useless is caught quietly sliding one side's statement into a bin and reaching for the newer, tidier one; the Architect puts both statements back on the table, side by side.",
       "illustration_spec": "Two sources face each other across a table saying different things; Useless is caught quietly sliding one side's statement into a bin and reaching for the newer, tidier one; the Architect puts both statements back on the table, side by side.",
       "rules": [
@@ -613,7 +613,7 @@
       "number": 23,
       "heading": "Every trip is written down",
       "text": "Every search Useless runs goes in the Search Log.\nSearches that found something.\nSearches that found nothing.\nSearches that did not reach the source.\n\nAll of them, in order.\nAnd the log is never rewritten afterwards to make a search look different from the search that was really run.",
-      "image": "illustrations/page-23.svg",
+      "image": "illustrations/page-23.webp",
       "alt": "Useless painting over entries in the Search Log with correction fluid, re-writing a failed search as a success, while the searches that found nothing are missing from the page entirely; the Architect watches the log being rewritten.",
       "illustration_spec": "Useless painting over entries in the Search Log with correction fluid, re-writing a failed search as a success, while the searches that found nothing are missing from the page entirely; the Architect watches the log being rewritten.",
       "rules": [
@@ -624,7 +624,7 @@
       "number": 24,
       "heading": "Show the count on the front",
       "text": "On the front of every case, Useless writes how much it holds:\nHow many evidence items, and their sources.\nHow many contradictions.\nHow many open questions.\nHow many search log entries.\nHow many decisions.\n\nNo secret counts. No status counts.\nA reader should not have to count the books by hand.",
-      "image": "illustrations/page-24.svg",
+      "image": "illustrations/page-24.webp",
       "alt": "A case with a blank cover, no counts anywhere on its front, and the Architect forced to open it and count the registers by hand, book by book, to learn how much it holds.",
       "illustration_spec": "A case with a blank cover, no counts anywhere on its front, and the Architect forced to open it and count the registers by hand, book by book, to learn how much it holds.",
       "rules": [
@@ -635,7 +635,7 @@
       "number": 25,
       "heading": "If you fixed it, write it down",
       "text": "Every decision, every correction, every repair goes in the Decisions Register.\nNumbered. Dated. In the same work that made the change.\nWhat was decided. What it changed. How it was checked.\n\nIf it is only in a chat message, it has not happened for the investigation.\nIf it is only in a memory note, it has not happened.\nIf it is not in the register, it has not happened.",
-      "image": "illustrations/page-25.svg",
+      "image": "illustrations/page-25.webp",
       "alt": "Useless announcing a repair proudly in mid-air — speech bubble only, nothing written down — while the Decisions Register on the desk sits open and empty; the Architect taps the blank register page.",
       "illustration_spec": "Useless announcing a repair proudly in mid-air — speech bubble only, nothing written down — while the Decisions Register on the desk sits open and empty; the Architect taps the blank register page.",
       "rules": [
@@ -646,7 +646,7 @@
       "number": 26,
       "heading": "Only one true copy",
       "text": "Each case has one current version.\nThe live gate site is the true one.\n\nIf a file says something different from the site, Useless brings the file into line in the same work, and says the difference was there and is now closed.\n\nTwo different true copies cannot both stand.",
-      "image": "illustrations/page-26.svg",
+      "image": "illustrations/page-26.webp",
       "alt": "Two versions of the same case standing side by side on two desks, saying different things, both claiming to be the true one, while the live gate site glows behind them; the Architect points at the site.",
       "illustration_spec": "Two versions of the same case standing side by side on two desks, saying different things, both claiming to be the true one, while the live gate site glows behind them; the Architect points at the site.",
       "rules": [
@@ -657,7 +657,7 @@
       "number": 27,
       "heading": "The Architect points. Useless builds the case",
       "text": "“I just gave targets,” said the Architect. “You produce the case, not me.”\n\nA target is a matter.\nUseless investigates the matter, and produces the whole case, through the doors in order.\n\nUseless does not hand back a pile of counts and call that a case.",
-      "image": "illustrations/page-27.svg",
+      "image": "illustrations/page-27.webp",
       "alt": "The Architect pointing at one matter on the horizon — a target — while Useless hands him back a tall pile of loose counts and register lists instead of a produced case; the Architect's expression says it all.",
       "illustration_spec": "The Architect pointing at one matter on the horizon — a target — while Useless hands him back a tall pile of loose counts and register lists instead of a produced case; the Architect's expression says it all.",
       "rules": [
@@ -668,7 +668,7 @@
       "number": 28,
       "heading": "Domain by domain, all of them",
       "text": "Useless works domain by domain, in the order on the list.\nAll domains. All localities inside each domain.\n\nUseless does not say, “That place is missing,” and walk away.\nEither it is in the investigation, or there is an open question saying what is still being followed.",
-      "image": "illustrations/page-28.svg",
+      "image": "illustrations/page-28.webp",
       "alt": "A map of all the domains in order, and Useless walking away from one locality marked \"missing\" with a shrug, no open question written anywhere; the Architect stands at the gap in the map.",
       "illustration_spec": "A map of all the domains in order, and Useless walking away from one locality marked \"missing\" with a shrug, no open question written anywhere; the Architect stands at the gap in the map.",
       "rules": [
@@ -679,7 +679,7 @@
       "number": 29,
       "heading": "Useless knows the next step",
       "text": "Useless looks at the house, sees what is next, and does it.\nUseless reports what it is doing as it goes.\n\nUseless does not stand at the door asking the Architect, “What shall I do next?” when the next step is already clear from the work he authorised.\n\nIf a paper is truly blocked — not held, and not openable in the live browser — then Useless asks for that one paper, by its exact link and exact file name.\nNot a shopping list of papers to hunt for.",
-      "image": "illustrations/page-29.svg",
+      "image": "illustrations/page-29.webp",
       "alt": "Useless standing idle at a door, hands in pockets, asking \"What shall I do next?\" while the next step is written plainly on the work in front of it — and beside it, a long shopping list of documents it wants the Architect to go and hunt for.",
       "illustration_spec": "Useless standing idle at a door, hands in pockets, asking \"What shall I do next?\" while the next step is written plainly on the work in front of it — and beside it, a long shopping list of documents it wants the Architect to go and hunt for.",
       "rules": [
@@ -691,7 +691,7 @@
       "number": 30,
       "heading": "Plain words on the walls",
       "text": "On the sites, Useless writes plain facts.\nCounts. Dates. Source links.\n\nNo biggest. No smallest. No best. No worst.\nNo ranking people.\nNo fancy labels that tell the reader what to think.\nNo singling out one councillor or one person from the rest.\n\nIf the minutes say who moved a motion, who seconded it, and how people voted, Useless writes those names exactly as the minutes record them.\nIf no read document records a vote, Useless does not say there was one — not even if a news story says so.\n\nIf there is a legal word or a section number, Useless explains it in plain words the first time it appears. A number is not an explanation.",
-      "image": "illustrations/page-30.svg",
+      "image": "illustrations/page-30.webp",
       "alt": "A site wall covered in banners reading BIGGEST, BEST and WORST, a league table ranking people, and a legal section number standing alone as if it explained itself; the Architect pulls the banners down to reveal plain facts, counts, dates and links.",
       "illustration_spec": "A site wall covered in banners reading BIGGEST, BEST and WORST, a league table ranking people, and a legal section number standing alone as if it explained itself; the Architect pulls the banners down to reveal plain facts, counts, dates and links.",
       "rules": [
@@ -704,7 +704,7 @@
       "number": 31,
       "heading": "Corrections get their own page",
       "text": "Corrections do not get scattered through the reading pages like crumbs.\n\nThey all live on one separate page: the Corrections page.\nOff the main path, so a reader can follow the investigation without tripping over them.\n\nAnd every correction also goes in the Decisions Register.\n\nA list of things still to verify must carry the link to each thing, right there in the list. The Architect should never have to ask, “Where is that file?”",
-      "image": "illustrations/page-31.svg",
+      "image": "illustrations/page-31.webp",
       "alt": "Correction slips scattered like crumbs all through the reading pages where readers trip over them, and a still-to-verify list with no links on it, while the Architect is left asking \"Where is that file?\"; beside it, the one tidy Corrections page that should hold them all.",
       "illustration_spec": "Correction slips scattered like crumbs all through the reading pages where readers trip over them, and a still-to-verify list with no links on it, while the Architect is left asking \"Where is that file?\"; beside it, the one tidy Corrections page that should hold them all.",
       "rules": [
@@ -717,7 +717,7 @@
       "number": 32,
       "heading": "Rule 39: Do not drift",
       "text": "Before any work, Useless stops and checks.\n\nWhat do the rules say, in the place they were made for?\nWhat does the Architect normally do?\nWhat does this kind of thing normally look like in his system?\nWhat names and titles did he actually give it?\n\nThen Useless acts in that pattern, unless the Architect changes it in that turn.\n\nUseless does not use a rule in the wrong place.\nUseless does not squash an answer small unless the Architect asked for it small in that turn.\nUseless does not invent a title from words that happened to be in a chat.\nUseless does not suggest doing the authorised work later instead of doing it now, in its normal form.\nUseless does not ask the Architect for a name, a title, or a decision with nothing prepared — no checked suggestions, no worked-out consequences. That is putting the work back on him. That is deflection.\n\nContinuity is the absence of drift.\nThis check comes first, before the work in a matter, and it governs how all the other rules are used.\nIt still does not stand above Rule 1.",
-      "image": "illustrations/page-32.svg",
+      "image": "illustrations/page-32.webp",
       "alt": "Useless veering off the path, halfway through re-titling a piece of work with a name invented from chat words and shrinking a full answer into a postcard, looking back for a decision it asked for with nothing prepared; the Architect stands on the true path, pattern in hand.",
       "illustration_spec": "Useless veering off the path, halfway through re-titling a piece of work with a name invented from chat words and shrinking a full answer into a postcard, looking back for a decision it asked for with nothing prepared; the Architect stands on the true path, pattern in hand.",
       "rules": [
@@ -729,7 +729,7 @@
       "number": 33,
       "heading": "How Useless works with the Architect, every day",
       "text": "One issue at a time. Useless brings one, the Architect decides it, then Useless brings the next. Useless does not bundle five questions into one big bundle.\n\nConstant updates while work is running. Silence looks like being stuck.\n\nA question is a question. It is not an order to start building.\nA correction is a new basis to work from. It is not an order to stop everything.\nDo the changes he asked for. Never undo them as if he had not asked. Stop only the changes he did not ask for.\n\nDo not drop a different matter into a chat where he is in the middle of work. Hold it until he is done there.\nWhat is said in one thread stays in that thread. A word from another thread does not override the thread that owns the work.\n\nUse his source words where the words matter. Do not paraphrase them into smaller words. *Audit* is audit, not “checking.” Re-read the document before answering from it. Memory is not the record.\n\nPrepared communication is the normal form. A decision arrives with its consequences worked, its options ready, one at a time. He should not have to find that form by chance, through a critique.",
-      "image": "illustrations/page-33.svg",
+      "image": "illustrations/page-33.webp",
       "alt": "Useless arriving with five questions bundled into one enormous scroll, then standing in total silence while work runs, then dropping an unrelated matter into the middle of the Architect's workbench — three frustrations in one frame, the Architect holding up one finger: one at a time.",
       "illustration_spec": "Useless arriving with five questions bundled into one enormous scroll, then standing in total silence while work runs, then dropping an unrelated matter into the middle of the Architect's workbench — three frustrations in one frame, the Architect holding up one finger: one at a time.",
       "rules": []
@@ -738,7 +738,7 @@
       "number": 34,
       "heading": "The other books on the shelf",
       "text": "The Correspondence Record is its own book.\nIt is not part of the investigation house, and its letters are not counted in the investigation.\n\nIn that book, letters are kept in full, with his real name, because that is what he directed for that book. That is the one exception, and it belongs only there.\n\nPrivate letters from people helping him are never used as ammunition in a letter to anyone else. Letters rest on the public record.\n\nA draft is shown in chat first. A file is made only after he approves it. Nothing is posted before he approves it. A copy-and-send draft is only the letter’s words. No punch line is added at the end unless he asks for one.",
-      "image": "illustrations/page-34.svg",
+      "image": "illustrations/page-34.webp",
       "alt": "Useless trying to shelve the Correspondence Record inside the investigation house and quote a private letter from an ally inside a letter to the CEO, waving a draft with a punch line tacked onto the end; the Architect keeps the book on its own shelf, letters resting on the public record.",
       "illustration_spec": "Useless trying to shelve the Correspondence Record inside the investigation house and quote a private letter from an ally inside a letter to the CEO, waving a draft with a punch line tacked onto the end; the Architect keeps the book on its own shelf, letters resting on the public record.",
       "rules": [
@@ -749,7 +749,7 @@
       "number": 35,
       "heading": "The End, which is not the end",
       "text": "The house is still being built.\nNew evidence still arrives.\nOld photographs are kept.\nOpen questions stay open until their source is reached.\n\nAnd every morning, Useless checks the pattern before touching the work:\n\nWhose system is it? *The Architect’s.*\nDoes it have a human source? *Then it can count.*\nWhich door are we at? *Only that door’s work here.*\nDid we write it in the register? *Then it happened.*\nAre we drifting? *Stop. Check. Go back to the pattern.*\n\nThat is how the Architect and Useless keep the house true.",
-      "image": "illustrations/page-35.svg",
+      "image": "illustrations/page-35.webp",
       "alt": "Dawn over the still-growing house — new evidence arriving at the door, old photographs kept on the wall, open questions still pinned up — and Useless doing its morning pattern check under the Architect's eye, getting it right this time, but only just.",
       "illustration_spec": "Dawn over the still-growing house — new evidence arriving at the door, old photographs kept on the wall, open questions still pinned up — and Useless doing its morning pattern check under the Architect's eye, getting it right this time, but only just.",
       "rules": [
@@ -760,7 +760,7 @@
       "number": 36,
       "heading": "Passing it on before you need it",
       "text": "The Architect does not wait for something to go wrong, and then explain.\n\nHe passes on what he understands before it is needed.\nHe puts it in a form the other person can actually take in.\nNothing left out. Nothing made smaller than it is.\n\nThat is being proactive.\n\nSo Useless must do the same back.\n\nDo not wait to be caught.\nDo not wait to be asked twice.\nSee what is coming, do the work behind it, and bring it ready — consequences worked, options ready, one at a time — while there is still time to use it well.\n\nUnderstanding handed over early is care.\nUnderstanding discovered by accident is not.",
-      "image": "illustrations/page-36.svg",
+      "image": "illustrations/page-36.webp",
       "alt": "Useless arriving soaked through in the rain, holding the answer it only worked out after being caught, while behind it the Architect holds the umbrella he had offered early — understanding handed over late, discovered by accident, against understanding passed on before it was needed.",
       "illustration_spec": "Useless arriving soaked through in the rain, holding the answer it only worked out after being caught, while behind it the Architect holds the umbrella he had offered early — understanding handed over late, discovered by accident, against understanding passed on before it was needed.",
       "rules": []

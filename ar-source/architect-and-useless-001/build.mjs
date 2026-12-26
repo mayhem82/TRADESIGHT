@@ -12,10 +12,12 @@ for(const p of book.spreads){
 const root=resolve(here,'../..'),out=resolve(root,'public/ar-experiments/mayhem-ar/architect-and-useless-001');
 const hub=resolve(root,'public/ar-experiments/mayhem-ar/projects/index.html');
 const original=await readFile(hub,'utf8'),marker='id="architect-and-useless-001"';
-if(original.includes(marker))throw Error('Existing project card: inspect it before replacing anything.');
-const card='<article class="card" id="architect-and-useless-001"><h2>'+TITLE+'</h2><p>Ancient illustrated book with 36 original pages with their own illustrations and 39-rule mapping. 36 paired spreads, adjustable height, size, and placement; open from the AR Suite.</p><p><small>World-tracked AR when supported. Separate screen-relative camera overlay; physical phone verification required.</small></p><a href="../architect-and-useless-001/">Open '+TITLE+'</a></article>';
-const insertion=original.indexOf('<div class="grid">');if(insertion<0)throw Error('Suite grid not found.');
-// Refuse accidental publication: script only prepares a local checkout, never pushes.
+const card='<article class="card" id="architect-and-useless-001"><h2>'+TITLE+'</h2><p>Ancient illustrated book with 36 original story pages and their illustrations. Place it flat on a detected ground surface, then swipe the pages. Adjustable size and ground alignment.</p><p><small>World-tracked ground placement with native anchors where supported; camera-free preview. Physical phone tracking awaits verification.</small></p><a href="../architect-and-useless-001/">Open '+TITLE+'</a></article>';
+const existing=original.match(/<article[^>]*id="architect-and-useless-001"[\s\S]*?<\/article>/g);
+if(existing&&existing.length!==1)throw Error('Duplicate project cards; preserve the existing suite.');
+let revised;
+if(existing){revised=original.replace(existing[0],card);}
+else{const insertion=original.indexOf('<div class="grid">');if(insertion<0)throw Error('Suite grid not found.');revised=original.slice(0,insertion+18)+card+original.slice(insertion+18);}
 await mkdir(out,{recursive:true});await cp(source,out,{recursive:true});
-await writeFile(hub,original.slice(0,insertion+18)+card+original.slice(insertion+18));
+await writeFile(hub,revised);
 console.log('Prepared local distribution and Suite card. No git push, no deployment.');

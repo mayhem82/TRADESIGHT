@@ -18,7 +18,7 @@ for i,m in enumerate(pages):
  n=i+1; original=body[m.end():pages[i+1].start() if i+1<len(pages) else None].strip('\n')
  # The source separates title and body with blank lines; retain exact internal words and line breaks.
  assert original.strip()
- book['spreads'].append({'number':n,'heading':m.group(2),'text':original,'image':f'illustrations/page-{n:02}.svg','alt':specs[n],'illustration_spec':specs[n],'rules':[r for r,ps in main.items() if n in ps]})
+ book['spreads'].append({'number':n,'heading':m.group(2),'text':original,'image':f'illustrations/page-{n:02}.webp','alt':specs[n],'illustration_spec':specs[n],'rules':[r for r,ps in main.items() if n in ps]})
 (root/'public/book.json').write_text(json.dumps(book,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 for m,b in zip(pages,book['spreads']):assert m.group(2)==b['heading']
 print(len(book['spreads']),'complete original text pages;',len(specs),'illustration specifications;',len(maprows),'mapped rules; rule 20 partial')
