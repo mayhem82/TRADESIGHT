@@ -7,14 +7,17 @@
 <div class="turn"><button id="previous" disabled aria-label="Previous spread">‹</button><output id="spread">Front cover</output><button id="next" aria-label="Next spread">›</button></div>
 <div class="book-size-control"><label for="width">Book size</label><input id="width" type="range" min="10" max="500" step="1" value="100" aria-label="Book size percentage"><output id="width-val" for="width">100% · 2.80 m</output></div>
 <div class="book-size-control" id="tilt-control" hidden><label for="tilt">Book tilt</label><input id="tilt" type="range" min="0" max="90" step="1" value="0" aria-label="Book tilt in degrees"><output id="tilt-val" for="tilt">0°</output></div>
-<div id="move-control" hidden><div id="move-stick" class="book-joystick" role="group" tabindex="0" aria-label="Move book joystick: left, right, farther, nearer" aria-disabled="true"><i></i><b id="move-knob"></b></div><div class="move-help"><strong>Move book</strong><small>Hold to move · release to stop</small><small id="move-distance">0.00 m from placement</small><button id="reset-move" type="button">Reset move</button></div></div>
+<div id="move-control" hidden>
+<div class="stick-column"><strong>Move book</strong><div id="move-stick" class="book-joystick" role="group" tabindex="0" aria-label="Move book joystick: left, right, farther, nearer" aria-disabled="true"><i></i><b id="move-knob"></b></div><small id="move-distance">0.00 m from placement</small><button id="reset-move" type="button">Reset move</button></div>
+<div class="stick-column"><strong id="adjust-label">Height</strong><div id="adjust-stick" class="book-joystick" role="group" tabindex="0" aria-label="Height joystick: up or down" aria-disabled="true"><i></i><b id="adjust-knob"></b></div><small id="adjust-value">0.00 m</small><button id="adjust-mode" type="button" aria-pressed="false">Switch to rotation</button></div>
+</div>
 <details id="settings"><summary>Placement and reading controls</summary>
 
 
 
 <label>Left / right ground adjustment <input id="side" type="range" min="-4" max="4" step=".05" value="0"><output id="side-val">0.0 m</output></label>
 <label>Page turn duration <input id="page-speed" type="range" min="1.5" max="5" step=".1" value="2.4"><output id="page-speed-val">2.4 s</output></label>
-<label>Turn on ground <input id="yaw" type="range" min="-180" max="180" step="1" value="0"><output id="yaw-val">0°</output></label>
+<label>Turn on ground <input id="yaw" type="range" min="-180" max="180" step="any" value="0"><output id="yaw-val">0°</output></label>
 <button id="face">Face me</button><button id="reader">Read full spread</button><label class="import">Load complete book file <input id="import" type="file" accept=".json,application/json"></label>
 </details>
 <p class="swipe-hint">Swipe left or right on the book to turn pages.</p><p id="notice">Loading the original story and its illustrations.</p><div id="message" role="status" aria-live="polite"></div>
