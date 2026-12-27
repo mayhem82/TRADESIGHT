@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#241811"><title>The Book of the Architect and Useless</title><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head>
 <body><div id="overlay"><div id="viewport"></div><div id="swipe-pad" aria-hidden="true"></div><header><a href="../projects/">AR Suite</a><strong>The Book of the Architect and Useless</strong><button id="full-screen" type="button" title="Tap the view to show controls">Full screen</button><button id="exit" hidden>Exit view</button></header>
-<div id="clean-actions" hidden aria-label="Fullscreen controls"><button id="show-controls" type="button">Controls</button><button id="clean-exit" type="button" hidden>Exit AR</button></div>
+<div id="clean-actions" hidden aria-label="Fullscreen controls"><button id="clean-narration" type="button" disabled>Play narration</button><button id="show-controls" type="button">Controls</button><button id="clean-exit" type="button" hidden>Exit AR</button></div>
 <div id="scan-aim" hidden aria-hidden="true">+</div><div id="mode" role="status">Preparing book…</div>
 <div id="controls">
 <div class="launch"><button id="surface-mode" type="button" aria-pressed="false">Placement: Ground</button><button id="ar" disabled>Start Ground AR</button><button id="place" hidden>Place book</button><button id="reposition" hidden>Reposition</button></div>
 <div class="turn"><button id="previous" disabled aria-label="Previous spread">‹</button><output id="spread">Front cover</output><button id="next" aria-label="Next spread">›</button></div>
+<div id="narration-controls"><button id="narration-toggle" type="button" disabled>Play narration</button><span id="narration-status" role="status">Preparing narration…</span></div>
 <div class="book-size-control"><label for="width">Book size</label><input id="width" type="range" min="10" max="500" step="1" value="100" aria-label="Book size percentage"><output id="width-val" for="width">100% · 2.80 m</output></div>
 <div class="book-size-control" id="tilt-control" hidden><label for="tilt">Book tilt</label><input id="tilt" type="range" min="0" max="90" step="1" value="0" aria-label="Book tilt in degrees"><output id="tilt-val" for="tilt">0°</output></div>
 <div id="move-control" hidden>
