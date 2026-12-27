@@ -5,3 +5,5 @@
 .book-size-control{display:flex;align-items:center;gap:.5rem;margin-top:.4rem;min-height:44px}.book-size-control label{font-size:.78rem;line-height:1.15;flex:0 0 58px;margin:0}.book-size-control input{flex:1;min-width:0;min-height:44px}.book-size-control output{font-size:.85rem;min-width:104px;text-align:right;color:#ffdf99}
 
 #scan-aim{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;color:#fff;text-shadow:0 1px 4px #000;font:32px/1 system-ui;opacity:.8}#scan-aim[hidden]{display:none}html.xr.placing .turn,html.xr.placing #settings,html.xr.placing .book-size-control,html.xr.placing .swipe-hint,html.xr.placing #notice{display:none}
+
+#tilt-control[hidden]{display:none!important}#tilt-control output{min-width:44px}
