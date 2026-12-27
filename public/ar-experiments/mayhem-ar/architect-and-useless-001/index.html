@@ -7,6 +7,7 @@
 <div class="turn"><button id="previous" disabled aria-label="Previous spread">‹</button><output id="spread">Front cover</output><button id="next" aria-label="Next spread">›</button></div>
 <div class="book-size-control"><label for="width">Book size</label><input id="width" type="range" min="10" max="500" step="1" value="100" aria-label="Book size percentage"><output id="width-val" for="width">100% · 2.80 m</output></div>
 <div class="book-size-control" id="tilt-control" hidden><label for="tilt">Book tilt</label><input id="tilt" type="range" min="0" max="90" step="1" value="0" aria-label="Book tilt in degrees"><output id="tilt-val" for="tilt">0°</output></div>
+<div id="move-control" hidden><div id="move-stick" class="book-joystick" role="group" tabindex="0" aria-label="Move book joystick: left, right, farther, nearer" aria-disabled="true"><i></i><b id="move-knob"></b></div><div class="move-help"><strong>Move book</strong><small>Hold to move · release to stop</small><small id="move-distance">0.00 m from placement</small><button id="reset-move" type="button">Reset move</button></div></div>
 <details id="settings"><summary>Placement and reading controls</summary>
 
 
