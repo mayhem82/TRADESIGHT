@@ -33,6 +33,15 @@ let left,right,coverMesh,closed,spine,leaf=null,turning=false;
 const pageW=1.02,pageH=1.45,hingeY=-(pageH+.07)/2;
 const hingeLocal=new T.Vector3(0,hingeY,-groundBase),hingeGround=new T.Vector3(0,0,-hingeY),hingeOffset=new T.Vector3(),scaleOffset=new T.Vector3();
 const bookScale=()=>width()/(pageW*2+.18);
+const surfaceMatrix=new T.Matrix4(),surfaceRight=new T.Vector3(),surfaceDown=new T.Vector3(),surfaceUp=new T.Vector3();
+function surfaceOrientation(normal,out){
+ if(ground.surface!=='wall')return out.setFromUnitVectors(worldUp,normal);
+ // Project world vertical onto the wall; book's local Y points outward,
+ // local +Z is down, and the text remains upright on the wall.
+ surfaceUp.copy(worldUp).addScaledVector(normal,-worldUp.dot(normal)).normalize();
+ surfaceDown.copy(surfaceUp).negate();surfaceRight.crossVectors(normal,surfaceDown).normalize();
+ return out.setFromRotationMatrix(surfaceMatrix.makeBasis(surfaceRight,normal,surfaceDown));
+}
 const moveOffset=new T.Vector3(),moveRight=new T.Vector3(),moveNear=new T.Vector3(),moveNormal=new T.Vector3(),moveQuat=new T.Quaternion(),worldUp=new T.Vector3(0,1,0);
 let placedScale=bookScale(),placedFacing=0,heightOffset=0,adjustMode='height',adjustPointer=null,adjustAxis=0,lastMoveFrame=null,movePointer=null,stickX=0,stickZ=0;
 const moveStick=$('move-stick'),moveKnob=$('move-knob'),adjustStick=$('adjust-stick'),adjustKnob=$('adjust-knob');
@@ -66,7 +75,7 @@ function integrateMove(t){
   syncControls();
  }
  if(!stickX&&!stickZ)return;
- const speed=1.2,heading=ground.facing;moveQuat.setFromUnitVectors(worldUp,moveNormal.fromArray(ground.normal));
+ const speed=1.2,heading=ground.facing;surfaceOrientation(moveNormal.fromArray(ground.normal),moveQuat);
  moveRight.set(Math.cos(heading),0,-Math.sin(heading)).applyQuaternion(moveQuat);moveNear.set(Math.sin(heading),0,Math.cos(heading)).applyQuaternion(moveQuat);
  moveOffset.addScaledVector(moveRight,stickX*speed*dt).addScaledVector(moveNear,stickZ*speed*dt);syncMove();
 }
@@ -116,10 +125,11 @@ function updateBook(b){book=validateBook(b);$('notice').textContent='36 original
 $('import').onchange=async e=>{try{updateBook(JSON.parse(await e.target.files[0].text()));message('Complete book loaded.');}catch(err){message('Book not changed. '+err.message);}};
 fetch('./book.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(b=>{if(b)updateBook(b);}).catch(e=>message('Book source could not load: '+e.message));
 function resize(){if(session)return;const w=viewport.clientWidth,h=viewport.clientHeight;renderer.setSize(Math.max(1,w),Math.max(1,h),false);camera.aspect=w/h;camera.updateProjectionMatrix();}
-function statusMode(next){mode=next;$('mode').textContent=next==='xr'?'Live ground AR':'Book preview · camera-free';$('exit').hidden=next==='preview';$('place').hidden=next!=='xr'||ground.placed;$('place').disabled=!ground.tracking||!ground.candidate;$('reposition').hidden=next!=='xr'||!ground.placed;$('ar').disabled=starting||next!=='preview'||!navigator.xr;$('ar').hidden=next==='xr';$('swipe-pad').hidden=next==='xr'&&!ground.visible;$('side').disabled=next!=='xr'||!ground.placed;$('tilt-control').hidden=next!=='xr'||!ground.placed;$('tilt').disabled=next!=='xr'||!ground.placed;$('move-control').hidden=next!=='xr'||!ground.placed;moveStick.setAttribute('aria-disabled',String(!movementEnabled()));adjustStick.setAttribute('aria-disabled',String(!movementEnabled()));$('reset-move').disabled=$('adjust-mode').disabled=!movementEnabled();if(!movementEnabled()){stopMove();stopAdjust();}$('face').disabled=next!=='xr'||!ground.placed||!ground.tracking;document.documentElement.classList.toggle('xr',next==='xr');document.documentElement.classList.toggle('placing',next==='xr'&&!ground.placed);$('scan-aim').hidden=next!=='xr'||ground.placed||!!ground.candidate;}
+function statusMode(next){mode=next;$('mode').textContent=next==='xr'?(ground.surface==='wall'?'Live wall AR':'Live ground AR'):'Book preview · camera-free';$('surface-mode').hidden=next==='xr'&&ground.placed;$('surface-mode').disabled=starting;$('surface-mode').textContent=ground.surface==='wall'?'Placement: Wall':'Placement: Ground';$('surface-mode').setAttribute('aria-pressed',String(ground.surface==='wall'));$('ar').textContent=ground.surface==='wall'?'Start Wall AR':'Start Ground AR';$('exit').hidden=next==='preview';$('place').hidden=next!=='xr'||ground.placed;$('place').disabled=!ground.tracking||!ground.candidate;$('reposition').hidden=next!=='xr'||!ground.placed;$('ar').disabled=starting||next!=='preview'||!navigator.xr;$('ar').hidden=next==='xr';$('swipe-pad').hidden=next==='xr'&&!ground.visible;$('side').disabled=next!=='xr'||!ground.placed;$('tilt-control').hidden=next!=='xr'||!ground.placed;$('tilt').disabled=next!=='xr'||!ground.placed;$('move-control').hidden=next!=='xr'||!ground.placed;moveStick.setAttribute('aria-disabled',String(!movementEnabled()));adjustStick.setAttribute('aria-disabled',String(!movementEnabled()));$('reset-move').disabled=$('adjust-mode').disabled=!movementEnabled();if(!movementEnabled()){stopMove();stopAdjust();}$('face').disabled=next!=='xr'||!ground.placed||!ground.tracking||ground.surface==='wall';document.documentElement.classList.toggle('xr',next==='xr');document.documentElement.classList.toggle('placing',next==='xr'&&!ground.placed);$('scan-aim').hidden=next!=='xr'||ground.placed||!!ground.candidate;}
 const notices={searching:'Aim the crosshair at the ground and move slowly. The green circle appears when the phone detects a surface; then tap Place book.', 'ground-found':'Ground detected. Put the marker on the ground where you want the book, then tap Place book.',placed:'Book fixed to the selected ground position. Use Book tilt to raise it. Walk around it. Swipe across the book to turn pages.',anchored:'Book attached to the ground anchor. Use Book tilt to raise it. Walk around it. Swipe across the book to turn pages.','tracking-lost':'Tracking paused. Move slowly and keep the ground in view; the book stays hidden until tracking returns.','anchor-lost':'Ground anchor tracking paused. Move slowly to recover, or reposition the book.'};
 let lastStatus='';
-function syncGround(){statusMode('xr');if(lastStatus!==ground.status){lastStatus=ground.status;message(notices[ground.status]||notices.searching);}}
+const wallNotices={searching:'Aim the crosshair at a wall and move slowly. The green circle appears on a detected vertical surface; tap Place book.', 'ground-found':'Wall detected. Aim at the chosen spot and tap Place book.',placed:'Book fixed to the wall. Swipe across the book to turn pages.',anchored:'Book attached to the wall anchor. Swipe across the book to turn pages.','tracking-lost':'Tracking paused. Keep the wall in view; the book stays hidden until tracking returns.','anchor-lost':'Wall anchor tracking paused. Move slowly to recover, or reposition the book.'};
+function syncGround(){statusMode('xr');if(lastStatus!==ground.status){lastStatus=ground.status;const ns=ground.surface==='wall'?wallNotices:notices;message(ns[ground.status]||ns.searching);}}
 function resetGround(){ground.clear();resetMove();stopAdjust();heightOffset=0;adjustMode='height';$('yaw').value=0;$('side').value=0;$('tilt').value=0;syncControls();group.visible=false;guide.visible=false;syncGround();}
 async function startAR(){
  if(starting||mode!=='preview')return;starting=true;statusMode(mode);let s;
@@ -136,12 +146,13 @@ async function startAR(){
  finally{starting=false;statusMode(mode);}
 }
 $('ar').onclick=startAR;
+$('surface-mode').onclick=()=>{if(starting||ground.placed)return;ground.selectSurface(ground.surface==='wall'?'ground':'wall');guide.visible=false;lastStatus='';if(mode==='xr')syncGround();else{statusMode('preview');message(ground.surface==='wall'?'Wall selected. Start Wall AR and aim at a vertical surface.':'Ground selected. Start Ground AR and aim at an upward-facing surface.');}};
 function finish(s){if(session!==s)return;ground.end();session=null;guide.visible=false;scene.background=new T.Color(0x241811);renderer.setClearColor(0x241811,1);group.visible=true;lastStatus='';statusMode('preview');queueMicrotask(resize);}
 $('exit').onclick=()=>session?.end().catch(e=>message(e.message));
-function placeBook(){if(!ground.place(performance.now())){message('No recent ground detection. Aim down and wait for a ground marker.');return;}placedScale=bookScale();placedFacing=ground.facing;resetMove();stopAdjust();heightOffset=0;guide.visible=false;syncGround();}
+function placeBook(){if(!ground.place(performance.now())){message(ground.surface==='wall'?'No recent wall detection. Aim at a vertical surface and wait for the green circle.':'No recent ground detection. Aim down and wait for a ground marker.');return;}placedScale=bookScale();placedFacing=ground.facing;resetMove();stopAdjust();heightOffset=0;guide.visible=false;syncGround();}
 $('place').onclick=placeBook;$('reposition').onclick=resetGround;
 $('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button,input,summary,dialog,a,#swipe-pad,#move-stick,#adjust-stick'))e.preventDefault();});
-$('face').onclick=()=>{if(ground.placed&&ground.tracking&&ground.viewer){const v=ground.viewer,p=ground.position;ground.facing=Math.atan2(v[0]-p[0],v[2]-p[2]);}$('yaw').value=0;syncControls();};
+$('face').onclick=()=>{if(ground.placed&&ground.tracking&&ground.viewer){const v=ground.viewer,p=ground.position;if(ground.surface!=='wall')ground.facing=Math.atan2(v[0]-p[0],v[2]-p[2]);}$('yaw').value=0;syncControls();};
 // The DOM overlay receives touch events during WebXR, while the canvas does
 // not. Start a swipe only when the pointer ray intersects the visible book.
 const pad=$('swipe-pad'),raycaster=new T.Raycaster();let swipe=null;
@@ -176,10 +187,10 @@ function updateGroundVisual(){
  const scale=bookScale();
  group.visible=ground.visible&&ground.placed&&!!ground.position;guide.visible=!!ground.candidate&&!ground.placed&&ground.tracking;
  if(guide.visible){guide.position.fromArray(ground.candidate.point).addScaledVector(new T.Vector3(...ground.candidate.normal),.004);guide.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(...ground.candidate.normal));}
- if(group.visible){const up=new T.Vector3(0,1,0),normal=new T.Vector3(...ground.normal),groundTilt=new T.Quaternion().setFromUnitVectors(up,normal),heading=new T.Quaternion().setFromAxisAngle(up,ground.facing+yaw());group.quaternion.copy(groundTilt).multiply(heading);group.position.fromArray(ground.position);const lateral=new T.Vector3(Math.cos(placedFacing),0,-Math.sin(placedFacing)).applyQuaternion(groundTilt);group.position.addScaledVector(lateral,side()).addScaledVector(moveOffset,1).addScaledVector(normal,-moveOffset.dot(normal));
+ if(group.visible){const up=new T.Vector3(0,1,0),normal=new T.Vector3(...ground.normal),groundTilt=surfaceOrientation(normal,new T.Quaternion()),heading=new T.Quaternion().setFromAxisAngle(up,ground.facing+yaw());group.quaternion.copy(groundTilt).multiply(heading);group.position.fromArray(ground.position);const lateral=new T.Vector3(Math.cos(placedFacing),0,-Math.sin(placedFacing)).applyQuaternion(groundTilt);group.position.addScaledVector(lateral,side()).addScaledVector(moveOffset,1).addScaledVector(normal,-moveOffset.dot(normal));
  // Preserve the original near-edge hinge in world space while scaling.
  // The tracked ground hit stays immutable; only the model's origin offsets.
- const baseHeading=new T.Quaternion().setFromAxisAngle(up,placedFacing);group.position.add(scaleOffset.copy(hingeGround).multiplyScalar(placedScale).applyQuaternion(baseHeading).applyQuaternion(groundTilt));group.position.sub(scaleOffset.copy(hingeGround).multiplyScalar(scale).applyQuaternion(group.quaternion));group.position.y+=heightOffset;}
+ const baseHeading=new T.Quaternion().setFromAxisAngle(up,placedFacing);group.position.add(scaleOffset.copy(hingeGround).multiplyScalar(placedScale).applyQuaternion(baseHeading).applyQuaternion(groundTilt));group.position.sub(scaleOffset.copy(hingeGround).multiplyScalar(scale).applyQuaternion(group.quaternion));if(ground.surface==='wall')group.position.addScaledVector(surfaceUp,heightOffset);else group.position.y+=heightOffset;}
  group.scale.setScalar(scale);visual.rotation.set(-Math.PI/2+tilt(),0,0);visual.position.copy(hingeGround).sub(hingeOffset.copy(hingeLocal).applyQuaternion(visual.quaternion));
 }
 function processXR(t,xrFrame){if(!xrFrame){ground.lose();group.visible=guide.visible=false;syncGround();return;}ground.update(xrFrame,t);integrateMove(t);updateGroundVisual();syncGround();}
