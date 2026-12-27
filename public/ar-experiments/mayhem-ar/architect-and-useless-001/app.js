@@ -3,7 +3,7 @@ import {TITLE,SPREAD_COUNT,validateBook,spreadPages,boundedSpread,spreadLabel} f
 import {leafProfile,pageTurnDuration} from './page-turn.mjs';
 import {GroundPlacement} from './ground-placement.mjs';
 const $=id=>document.getElementById(id), message=s=>$('message').textContent=s;
-let book=null, page=0, drawToken=0, mode='preview', session=null, starting=false;
+let book=null, page=0, drawToken=0, mode='preview', session=null, starting=false,cleanView=false,revealView=false,ownsFullscreen=false;
 const ground=new GroundPlacement();
 const viewport=$('viewport'),scene=new T.Scene(),camera=new T.PerspectiveCamera(49,1,.01,100), group=new T.Group(), visual=new T.Group();
 let renderer;
@@ -125,7 +125,7 @@ function updateBook(b){book=validateBook(b);$('notice').textContent='36 original
 $('import').onchange=async e=>{try{updateBook(JSON.parse(await e.target.files[0].text()));message('Complete book loaded.');}catch(err){message('Book not changed. '+err.message);}};
 fetch('./book.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(b=>{if(b)updateBook(b);}).catch(e=>message('Book source could not load: '+e.message));
 function resize(){if(session)return;const w=viewport.clientWidth,h=viewport.clientHeight;renderer.setSize(Math.max(1,w),Math.max(1,h),false);camera.aspect=w/h;camera.updateProjectionMatrix();}
-function statusMode(next){mode=next;$('mode').textContent=next==='xr'?(ground.surface==='wall'?'Live wall AR':'Live ground AR'):'Book preview · camera-free';$('surface-mode').hidden=next==='xr'&&ground.placed;$('surface-mode').disabled=starting;$('surface-mode').textContent=ground.surface==='wall'?'Placement: Wall':'Placement: Ground';$('surface-mode').setAttribute('aria-pressed',String(ground.surface==='wall'));$('ar').textContent=ground.surface==='wall'?'Start Wall AR':'Start Ground AR';$('exit').hidden=next==='preview';$('place').hidden=next!=='xr'||ground.placed;$('place').disabled=!ground.tracking||!ground.candidate;$('reposition').hidden=next!=='xr'||!ground.placed;$('ar').disabled=starting||next!=='preview'||!navigator.xr;$('ar').hidden=next==='xr';$('swipe-pad').hidden=next==='xr'&&!ground.visible;$('side').disabled=next!=='xr'||!ground.placed;$('tilt-control').hidden=next!=='xr'||!ground.placed;$('tilt').disabled=next!=='xr'||!ground.placed;$('move-control').hidden=next!=='xr'||!ground.placed;moveStick.setAttribute('aria-disabled',String(!movementEnabled()));adjustStick.setAttribute('aria-disabled',String(!movementEnabled()));$('reset-move').disabled=$('adjust-mode').disabled=!movementEnabled();if(!movementEnabled()){stopMove();stopAdjust();}$('face').disabled=next!=='xr'||!ground.placed||!ground.tracking||ground.surface==='wall';document.documentElement.classList.toggle('xr',next==='xr');document.documentElement.classList.toggle('placing',next==='xr'&&!ground.placed);$('scan-aim').hidden=next!=='xr'||ground.placed||!!ground.candidate;}
+function statusMode(next){mode=next;$('full-screen').hidden=next==='xr'&&!ground.placed;$('full-screen').disabled=starting;$('mode').textContent=next==='xr'?(ground.surface==='wall'?'Live wall AR':'Live ground AR'):'Book preview · camera-free';$('surface-mode').hidden=next==='xr'&&ground.placed;$('surface-mode').disabled=starting;$('surface-mode').textContent=ground.surface==='wall'?'Placement: Wall':'Placement: Ground';$('surface-mode').setAttribute('aria-pressed',String(ground.surface==='wall'));$('ar').textContent=ground.surface==='wall'?'Start Wall AR':'Start Ground AR';$('exit').hidden=next==='preview';$('place').hidden=next!=='xr'||ground.placed;$('place').disabled=!ground.tracking||!ground.candidate;$('reposition').hidden=next!=='xr'||!ground.placed;$('ar').disabled=starting||next!=='preview'||!navigator.xr;$('ar').hidden=next==='xr';$('swipe-pad').hidden=next==='xr'&&!ground.visible&&!cleanView;$('side').disabled=next!=='xr'||!ground.placed;$('tilt-control').hidden=next!=='xr'||!ground.placed;$('tilt').disabled=next!=='xr'||!ground.placed;$('move-control').hidden=next!=='xr'||!ground.placed;moveStick.setAttribute('aria-disabled',String(!movementEnabled()));adjustStick.setAttribute('aria-disabled',String(!movementEnabled()));$('reset-move').disabled=$('adjust-mode').disabled=!movementEnabled();if(!movementEnabled()){stopMove();stopAdjust();}$('face').disabled=next!=='xr'||!ground.placed||!ground.tracking||ground.surface==='wall';document.documentElement.classList.toggle('xr',next==='xr');document.documentElement.classList.toggle('placing',next==='xr'&&!ground.placed);$('scan-aim').hidden=next!=='xr'||ground.placed||!!ground.candidate;}
 const notices={searching:'Aim the crosshair at the ground and move slowly. The green circle appears when the phone detects a surface; then tap Place book.', 'ground-found':'Ground detected. Put the marker on the ground where you want the book, then tap Place book.',placed:'Book fixed to the selected ground position. Use Book tilt to raise it. Walk around it. Swipe across the book to turn pages.',anchored:'Book attached to the ground anchor. Use Book tilt to raise it. Walk around it. Swipe across the book to turn pages.','tracking-lost':'Tracking paused. Move slowly and keep the ground in view; the book stays hidden until tracking returns.','anchor-lost':'Ground anchor tracking paused. Move slowly to recover, or reposition the book.'};
 let lastStatus='';
 const wallNotices={searching:'Aim the crosshair at a wall and move slowly. The green circle appears on a detected vertical surface; tap Place book.', 'ground-found':'Wall detected. Aim at the chosen spot and tap Place book.',placed:'Book fixed to the wall. Swipe across the book to turn pages.',anchored:'Book attached to the wall anchor. Swipe across the book to turn pages.','tracking-lost':'Tracking paused. Keep the wall in view; the book stays hidden until tracking returns.','anchor-lost':'Wall anchor tracking paused. Move slowly to recover, or reposition the book.'};
@@ -147,15 +147,22 @@ async function startAR(){
 }
 $('ar').onclick=startAR;
 $('surface-mode').onclick=()=>{if(starting||ground.placed)return;ground.selectSurface(ground.surface==='wall'?'ground':'wall');guide.visible=false;lastStatus='';if(mode==='xr')syncGround();else{statusMode('preview');message(ground.surface==='wall'?'Wall selected. Start Wall AR and aim at a vertical surface.':'Ground selected. Start Ground AR and aim at an upward-facing surface.');}};
-function finish(s){if(session!==s)return;ground.end();session=null;guide.visible=false;scene.background=new T.Color(0x241811);renderer.setClearColor(0x241811,1);group.visible=true;lastStatus='';statusMode('preview');queueMicrotask(resize);}
+function finish(s){if(session!==s)return;setClean(false);ground.end();session=null;guide.visible=false;scene.background=new T.Color(0x241811);renderer.setClearColor(0x241811,1);group.visible=true;lastStatus='';statusMode('preview');queueMicrotask(resize);}
 $('exit').onclick=()=>session?.end().catch(e=>message(e.message));
+function syncClean(){document.documentElement.classList.toggle('clean-view',cleanView);$('clean-actions').hidden=!cleanView||!revealView;$('clean-exit').hidden=mode!=='xr';statusMode(mode);}
+function setClean(value){cleanView=value;revealView=false;stopMove();stopAdjust();syncClean();if(!value&&ownsFullscreen){ownsFullscreen=false;if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});}if(!session)queueMicrotask(resize);}
+$('full-screen').onclick=async()=>{if(mode==='xr'&&!ground.placed)return;setClean(true);if(mode==='preview'&&!document.fullscreenElement&&document.documentElement.requestFullscreen){try{await document.documentElement.requestFullscreen();ownsFullscreen=!!document.fullscreenElement;}catch{}}};
+$('show-controls').onclick=()=>setClean(false);
+$('clean-exit').onclick=()=>{setClean(false);session?.end().catch(e=>message(e.message));};
+document.addEventListener('fullscreenchange',()=>{if(ownsFullscreen&&!document.fullscreenElement){ownsFullscreen=false;setClean(false);}else if(!session)resize();});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&cleanView)setClean(false);});
 function placeBook(){if(!ground.place(performance.now())){message(ground.surface==='wall'?'No recent wall detection. Aim at a vertical surface and wait for the green circle.':'No recent ground detection. Aim down and wait for a ground marker.');return;}placedScale=bookScale();placedFacing=ground.facing;resetMove();stopAdjust();heightOffset=0;guide.visible=false;syncGround();}
 $('place').onclick=placeBook;$('reposition').onclick=resetGround;
-$('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button,input,summary,dialog,a,#swipe-pad,#move-stick,#adjust-stick'))e.preventDefault();});
+$('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest('button,input,summary,dialog,a,#swipe-pad,#move-stick,#adjust-stick,#clean-actions'))e.preventDefault();});
 $('face').onclick=()=>{if(ground.placed&&ground.tracking&&ground.viewer){const v=ground.viewer,p=ground.position;if(ground.surface!=='wall')ground.facing=Math.atan2(v[0]-p[0],v[2]-p[2]);}$('yaw').value=0;syncControls();};
 // The DOM overlay receives touch events during WebXR, while the canvas does
 // not. Start a swipe only when the pointer ray intersects the visible book.
-const pad=$('swipe-pad'),raycaster=new T.Raycaster();let swipe=null;
+const pad=$('swipe-pad'),raycaster=new T.Raycaster();let swipe=null,cleanTap=null;
 function touchIsBook(e){
  if(!book||turning||!group.visible)return false;
  const r=pad.getBoundingClientRect();if(r.width<=0||r.height<=0)return false;
@@ -174,14 +181,16 @@ function touchIsBook(e){
  return Math.abs(point.x)<=halfWidth&&Math.abs(point.y)<=pageH/2+.12;
 }
 pad.addEventListener('pointerdown',e=>{
+ if(cleanView&&e.isPrimary&&e.button===0){cleanTap={id:e.pointerId,x:e.clientX,y:e.clientY};try{pad.setPointerCapture(e.pointerId);}catch{}}
  if(swipe||!e.isPrimary||e.button!==0||!touchIsBook(e))return;
  swipe={id:e.pointerId,x:e.clientX,y:e.clientY};try{pad.setPointerCapture(e.pointerId);}catch{}e.preventDefault();
 });
 pad.addEventListener('pointerup',e=>{
+ if(cleanTap?.id===e.pointerId){const t=cleanTap;cleanTap=null;if(cleanView&&Math.hypot(e.clientX-t.x,e.clientY-t.y)<12){revealView=!revealView;syncClean();}}
  if(!swipe||swipe.id!==e.pointerId)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;swipe=null;
  if(Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.25){e.preventDefault();turn(dx<0?1:-1);}
 });
-for(const type of ['pointercancel','lostpointercapture'])pad.addEventListener(type,()=>swipe=null);
+for(const type of ['pointercancel','lostpointercapture'])pad.addEventListener(type,()=>{swipe=null;cleanTap=null;});
 function syncControls(){for(const id of ['side','yaw','tilt'])$(id+'-val').textContent=Number($(id).value).toFixed(id==='side'?2:0)+(id==='side'?' m':'°');$('width-val').textContent=$('width').value+'% · '+width().toFixed(2)+' m';$('page-speed-val').textContent=Number($('page-speed').value).toFixed(1)+' s';syncAdjust();}for(const id of ['width','side','yaw','tilt','page-speed'])$(id).oninput=syncControls;
 function updateGroundVisual(){
  const scale=bookScale();
@@ -195,7 +204,7 @@ function updateGroundVisual(){
 }
 function processXR(t,xrFrame){if(!xrFrame){ground.lose();group.visible=guide.visible=false;syncGround();return;}ground.update(xrFrame,t);integrateMove(t);updateGroundVisual();syncGround();}
 function frame(t,xrFrame){animateLeaf(t);if(mode==='xr'){processXR(t,xrFrame);}else if(session){group.visible=guide.visible=false;}
- else{const w=width(),tangent=Math.tan(camera.fov*Math.PI/360),viewH=viewport.clientHeight||1,top=$('mode').getBoundingClientRect().bottom+10,bottom=$('controls').getBoundingClientRect().top-8,room=Math.max(.16,(bottom-top)/viewH),closedPage=!leaf&&(page===0||page===SPREAD_COUNT+1),worldHeight=w*(pageH+.07)/(pageW*2+.18);
+ else{const w=width(),tangent=Math.tan(camera.fov*Math.PI/360),viewH=viewport.clientHeight||1,top=cleanView?viewH*.04:$('mode').getBoundingClientRect().bottom+10,bottom=cleanView?viewH*.96:$('controls').getBoundingClientRect().top-8,room=Math.max(.16,(bottom-top)/viewH),closedPage=!leaf&&(page===0||page===SPREAD_COUNT+1),worldHeight=w*(pageH+.07)/(pageW*2+.18);
  const fit=Math.max(2.0,w*(closedPage?.56:1)/(2*tangent*Math.min(1,camera.aspect))*.98,worldHeight/(2*tangent*room)*1.06);
  const offset=(viewH/2-(top+bottom)/2)/viewH*2*fit*tangent;
  camera.position.set(0,0,fit);camera.lookAt(0,0,0);group.position.set(0,offset,0);group.rotation.set(0,yaw(),0);group.visible=true;group.scale.setScalar(width()/(pageW*2+.18));visual.rotation.set(0,0,0);visual.position.set(0,0,0);}
