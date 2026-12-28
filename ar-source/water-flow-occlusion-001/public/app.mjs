@@ -105,7 +105,7 @@ function roomUI(){
  for(const [id,m] of [['room-walls','walls'],['room-door','door'],['room-window','window'],['room-furniture','furniture']]){$(id).classList.toggle('selected',roomMode===m);$(id).disabled=m!=='walls'&&!w.length}
  const n=roomPoints.length,ground=!planner.placed||roomFloorRelative===null,top=roomMode==='furniture'&&n===3;
  const name=ground?'Place floor reference':roomMode==='walls'?(n?'Mark next corner':'Mark first corner'):roomMode==='door'?(n?'Mark second jamb':'Mark first jamb'):roomMode==='window'?(n?'Mark opposite upper corner':'Mark lower corner'):top?'Capture furniture top':'Mark footprint corner '+(n+1)+' / 3';
- const instruction=ground?'Aim at the actual floor and move the phone slowly until the green marker appears.':roomMode==='walls'?'Aim at each wall corner where it meets the floor.':roomMode==='door'?'Aim at the bases of both door jambs on the same captured wall.':roomMode==='window'?'Aim at one lower corner, then the diagonally opposite upper corner of the window.':top?'Aim at the real furniture top and capture its height.':'Aim at three consecutive floor-level corners of the furniture footprint.';
+ const instruction=ground?'Aim at the actual floor and move the phone slowly until the green marker appears.':roomMode==='walls'?'Aim at each wall corner where it meets the floor.':roomMode==='door'?'Aim at the bases of both door jambs on the same captured wall.':roomMode==='window'?'Aim at one lower corner, then the diagonally opposite upper corner of the window.':top?'Aim at the top edge directly above the first edge you marked, then capture.':'Aim at three consecutive floor-level corners of the furniture footprint.';
  $('room-step').textContent=roomNotice||(!planner.visible&&planner.placed?'Tracking lost — pause, then point at the mapped room.':instruction);
  $('room-capture').textContent=name;$('room-capture').disabled=!planner.placed?!planner.candidate:!roomHit||!planner.visible;
  $('room-height-wrap').hidden=roomMode==='window'||roomMode==='furniture';
@@ -113,7 +113,7 @@ function roomUI(){
  $('room-use-height').hidden=true;$('room-use-height').disabled=!planner.visible;
  $('room-chain-actions').hidden=roomMode!=='walls';$('room-finish').disabled=!n;$('room-close').disabled=roomChainCount<2||!roomChainStart;
  $('room-show').disabled=!w.length||!planner.visible;
- $('room-help').textContent=ground?'Floor zero establishes the real room coordinates.':roomHit?'Green marker = capture ready.':(top?'Move slowly around the furniture and aim at its top until the green marker appears.':'Move slowly and aim at the requested feature; green marker must appear.');
+ $('room-help').textContent=ground?'Floor zero establishes the real room coordinates.':roomHit?'Green marker = capture ready.':(top?'Aim at the top edge above the first two footprint corners until the green marker appears.':'Move slowly and aim at the requested feature; green marker must appear.');
 }
 function setRoomEditing(on){roomEditing=on;$('overlay').classList.toggle('room-edit',on);if(on)$('overlay').classList.remove('clean');$('room-toolbar').hidden=!on;roomMarkers.visible=false;clearRoomPoints();if(on){roomMode='walls';$('room-height').value=2.5}bandGroup.visible=!on&&relativeHeight(level,anchor)!==null;syncWater();if(on)roomUI()}
 function scanRoom(frame,t,pose){
@@ -127,7 +127,7 @@ function scanRoom(frame,t,pose){
  else if(roomMode==='door'||roomMode==='window'){
   const q=nearestAimWall(ray,floorPlan.walls,origin,a,roomWall);if(q&&(roomWall<0||q.index===roomWall)&&(roomMode!=='door'||Math.abs(q.q.y)<.3)){p=q.point;index=q.index}
  }else if(roomMode==='furniture'&&roomPoints.length===3){
-  p=topHits.find(h=>{const z=sceneToPlan(h,origin,a);return furnitureContains(roomFurniture,z)&&z[1]-roomFurniture.a[1]>.1&&z[1]-roomFurniture.a[1]<=10})||null;
+  const edge={a:roomPoints[0],b:roomPoints[1],height:10,kind:'wall'};const q=nearestAimWall(ray,[edge],origin,a);if(q&&q.q.y>.1)p=q.point;
  }else{
   const y=origin[1]+roomFloorRelative;p=hits.find(h=>Math.abs(h[1]-y)<.10)||floorIntersection(ray,y);if(p)p=[p[0],y,p[2]];
  }
@@ -152,7 +152,7 @@ function roomCapture(){
   if(!roomPoints.length){roomPoints=[p];roomWall=roomHit.index;roomNotice='First corner captured. Aim at the other corner on this wall.'}
   else{const opening=openingFromPoints(floorPlan.walls[roomWall],roomPoints[0],p,roomMode,roomMode==='door'?roomHeight():2.1);if(!floorPlan.addOpening(roomWall,opening))throw Error('Opening could not be added.');clearRoomPoints();roomNotice='Opening captured. Add another or choose furniture.'}
  }else if(roomMode==='furniture'){
-  if(roomPoints.length<3){const next=[...roomPoints,p];if(next.length===3)roomFurniture=furnitureFootprint(...next);else if(next.length===2&&Math.hypot(next[1][0]-next[0][0],next[1][2]-next[0][2])<.15)throw Error('Choose a distinct footprint corner.');roomPoints=next;roomNotice=next.length===3?'Footprint captured. Aim at the furniture top and capture its height.':'Corner captured. Aim at next footprint corner.'}
+  if(roomPoints.length<3){const next=[...roomPoints,p];if(next.length===3)roomFurniture=furnitureFootprint(...next);else if(next.length===2&&Math.hypot(next[1][0]-next[0][0],next[1][2]-next[0][2])<.15)throw Error('Choose a distinct footprint corner.');roomPoints=next;roomNotice=next.length===3?'Footprint captured. Mark the top edge above the first side.':'Corner captured. Aim at next footprint corner.'}
   else finishFurniture(p[1]-roomFurniture.a[1]);
  }
  }catch(e){roomNotice=e.message}roomHit=null;roomUI();
