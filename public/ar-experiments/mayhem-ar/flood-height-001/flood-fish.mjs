@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {FishField,loadFishTextures} from './fish-field/fish.js';
+import {FishCurrent} from './fish-current.mjs?v=current-2';
+import {FishField,loadFishTextures} from './fish-field/fish.js?v=flood-current-1';
 export const MAX_FLOOD_FISH=100;
 export function fishVolume(radius,waterHeight,free,wanted,waveClearance=0){
  // The ground point is a local zero, not a surveyed river bottom. At a bridge the
@@ -11,7 +12,7 @@ export function fishVolume(radius,waterHeight,free,wanted,waveClearance=0){
 }
 export class FloodFish {
  constructor(renderer,parent,onStatus){
-  this.renderer=renderer;this.parent=parent;this.onStatus=onStatus;this.field=null;this.ready=false;this.failed=false;this.params=null;this.key='';this.lastT=null;this.requested=24;
+  this.renderer=renderer;this.parent=parent;this.onStatus=onStatus;this.field=null;this.ready=false;this.failed=false;this.params=null;this.key='';this.lastT=null;this.requested=24;this.current=new FishCurrent();
   this.promise=loadFishTextures(renderer).then(()=>{this.ready=true;this.onStatus('Original Golden perch and Australian bass models loaded.');if(this.params)this.configure(...this.params)}).catch(()=>{this.failed=true;this.onStatus('Fish textures unavailable. Water controls still work.')});
   // Actual world-space suspended sediment, not a screen-space stripe filter.
   const vertices=new Float32Array(180*3),colors=new Float32Array(180*3);this.siltSeeds=[];
@@ -21,19 +22,19 @@ export class FloodFish {
  configure(radius,dy,free,count,waveClearance=0){
   this.params=[radius,dy,free,count,waveClearance];this.waveClearance=waveClearance;const v=fishVolume(radius,dy,free,count,waveClearance);this.volume=v;
   const key=[v.count,v.spread,v.heightSpread].join(':');if(this.ready&&v.count>0){
-   if(!this.field){this.field=new FishField({count:v.count,seed:20261218,size:1,spread:v.spread,species:'mixed',heightSpread:v.heightSpread});this.field.heightSpread=v.heightSpread;this.field.updateBounds();this.field.shadows.visible=false;this.parent.add(this.field.root);this.key=key}
-   else if(this.key!==key){this.field.heightSpread=v.heightSpread;this.field.configure({count:v.count,size:1,spread:v.spread,shape:'circle'});this.field.shadows.visible=false;this.key=key}
+   if(!this.field){this.field=new FishField({count:v.count,seed:20261218,size:1,spread:v.spread,species:'mixed',heightSpread:v.heightSpread});this.field.heightSpread=v.heightSpread;this.field.updateBounds();this.field.shadows.visible=false;this.parent.add(this.field.root);this.current.reset(this.field.sim);this.key=key}
+   else if(this.key!==key){this.field.heightSpread=v.heightSpread;this.field.configure({count:v.count,size:1,spread:v.spread,shape:'circle'});this.field.shadows.visible=false;this.current.reset(this.field.sim);this.key=key}
    // Keep the complete animated body envelope below the surface, never let a fin cross it.
    const fit=Math.min(1,(radius-.25)/Math.max(.25,this.field.sim.radius+.25));
    this.field.root.scale.setScalar(fit);this.field.root.position.y=-(this.field.bounds.height*fit+.12+waveClearance);
    this.field.root.visible=true;
   }else if(this.field)this.field.root.visible=false;
-  this.actual=this.ready&&!this.failed&&v.count>0?v.count:0;
+  this.actual=this.ready&&!this.failed&&v.count>0?v.count:0;this.visibleCount=this.actual?this.field.sim.agents.filter(a=>!a.floodHidden).length:0;
   this.silt.visible=Number.isFinite(dy)&&v.depth>.15;
  }
- update(t,flowClock,speed,direction,transparency,turbulence=0,waveTime=0){
+ update(t,flowClock,speed,direction,transparency,turbulence=0,waveTime=0,severity=0){
   const dt=this.lastT===null?0:Math.min(.06,Math.max(0,(t-this.lastT)/1000));this.lastT=t;
-  if(this.field?.root.visible&&this.parent.visible)this.field.update(dt,1+Math.min(.6,speed*.04+turbulence*.18),true);
+  if(this.field?.root.visible&&this.parent.visible){const fit=this.field.root.scale.x||1;this.current.update(this.field.sim,dt,{radius:this.params[0],fit,speed,direction,turbulence,severity});this.field.update(0,1,false);this.visibleCount=this.field.sim.agents.filter(a=>!a.floodHidden).length;}
   if(!this.silt.visible||!this.params)return;
   const [radius]=this.params;const d=this.volume.depth,clearance=this.waveClearance||0,a=direction*Math.PI/180,c=Math.cos(a),s=Math.sin(a),positions=this.silt.geometry.getAttribute('position');
   for(let i=0;i<this.siltSeeds.length;i++){const [u,v,w]=this.siltSeeds[i],phase=u*6.283+v*9.3,swirl=Math.sin(waveTime*2.4+phase)*turbulence*.44,z=Math.max(-radius*.93,Math.min(radius*.93,(v*2-1)*radius*.88+swirl)),half=Math.sqrt(Math.max(0,radius*radius-z*z))*.95,len=2*half,local=((u*len+flowClock+Math.sin(waveTime*1.3+phase)*turbulence*.32)%len+len)%len-half,vertical=Math.max(0,Math.min(1,w+Math.cos(waveTime*2.2+phase)*turbulence*.11));positions.setXYZ(i,local*c-z*s,-clearance-.1-vertical*Math.max(0,d-clearance-.15),local*s+z*c)}

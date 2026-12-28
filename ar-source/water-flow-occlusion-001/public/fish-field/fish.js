@@ -46,7 +46,7 @@ export function poseRig(rig,a,time,size,heightSpread=0){
  const level=.08+band*.83+Math.sin(wave)*.075;
  rig.root.position.set(a.x,(.13+.08*p.factor)*size+(.033*Math.sin(time*1.32+p.phase)+.016*Math.sin(time*.71+p.phase*1.9))*size+heightSpread*level,a.z);
  rig.root.rotation.set(0,a.yaw,0);rig.root.scale.setScalar(size*p.factor);
- rig.body.rotation.z=rig.bank+Math.sin(phase)*(.025+.06*activity);rig.body.rotation.x=-.095*Math.cos(time*1.32+p.phase)-Math.min(.18,heightSpread*.10)*Math.cos(wave);
+ rig.body.rotation.z=rig.bank+Math.sin(phase)*(.025+.06*activity)+(a.floodRoll||0);rig.body.rotation.x=-.095*Math.cos(time*1.32+p.phase)-Math.min(.18,heightSpread*.10)*Math.cos(wave)+(a.floodPitch||0);
  rig.bend=Math.sin(phase-.65)*(.018+.036*activity);
  for(const hinge of [rig.tail,rig.rear,rig.anal]){
   const z=hinge.position.z;hinge.position.x=bendOffset(z,rig.bend);hinge.rotation.y=Math.atan(bendSlope(z,rig.bend));
@@ -103,7 +103,7 @@ export class FishField{
   const visible={perch:0,bass:0};
   let shadowIndex=0;
   for(let i=0;i<this.sim.agents.length;i++){
-   const a=this.sim.agents[i],rig=this.rigs[i];
+   const a=this.sim.agents[i],rig=this.rigs[i];if(a.floodHidden)continue;
    if(frustum){const sphere=this.renderSphere;sphere.center.set(a.x,.25*this.sim.size+this.heightSpread/2,a.z).applyMatrix4(this.visual.matrixWorld);sphere.radius=.65*this.sim.size+this.heightSpread/2;if(!frustum.intersectsSphere(sphere))continue;}
    poseRig(rig,a,this.sim.time,this.sim.size,this.heightSpread);
    const slot=visible[rig.species]++,value=.84+rig.profile.hue*.16;
