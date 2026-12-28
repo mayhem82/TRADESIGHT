@@ -71,34 +71,61 @@ function leafGeometry(){
  g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.setIndex(ix);g.computeVertexNormals();return g;
 }
 export class FloodDebris {
- constructor(parent){
-  this.parent=parent;this.last=null;this.items=[];this.obj=new T.Object3D();
-  this.sticks=new T.InstancedMesh(twigGeometry(),new T.MeshStandardMaterial({color:0xc8a67d,vertexColors:true,roughness:1,side:T.DoubleSide}),60);
-  this.trees=new T.InstancedMesh(twigGeometry(true),new T.MeshStandardMaterial({color:0x9d875e,vertexColors:true,roughness:1,side:T.DoubleSide}),12);
-  this.leaves=new T.InstancedMesh(leafGeometry(),new T.MeshStandardMaterial({color:0xbeb16c,vertexColors:true,roughness:.95,side:T.DoubleSide}),60);
-  for(const m of [this.sticks,this.leaves,this.trees]){m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.count=0;parent.add(m);}
-  for(let i=0;i<120;i++){const a=(i*2.3999632297)%6.283;this.items.push({u:Math.sqrt(((i*47+19)%121)/121)*.92,x:Math.cos(a),z:Math.sin(a),f:((i*53+7)%127)/127,phase:i*1.78,type:i%2});}
+ constructor(parent,random=Math.random){
+  this.parent=parent;this.random=random;this.last=null;this.elapsed=0;this.next=0;this.items=[];this.obj=new T.Object3D();this.bag=[];this.band=-1;
+  const bark={color:0xc8a67d,vertexColors:true,roughness:1,side:T.DoubleSide};
+  this.sticks=new T.InstancedMesh(twigGeometry(),new T.MeshStandardMaterial(bark),24);
+  this.trees=new T.InstancedMesh(twigGeometry(true),new T.MeshStandardMaterial({...bark,color:0x9d875e}),12);
+  this.logs=new T.InstancedMesh(new T.CylinderGeometry(.050,.075,1,9),new T.MeshStandardMaterial({color:0x65513a,roughness:1}),12);
+  this.leaves=new T.InstancedMesh(leafGeometry(),new T.MeshStandardMaterial({color:0xbeb16c,vertexColors:true,roughness:.95,side:T.DoubleSide}),24);
+  for(const m of [this.sticks,this.leaves,this.logs,this.trees]){m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.count=0;parent.add(m);}
+ }
+ typeFor(band){
+  // Shuffled bag: varied, intermittent arrivals. At the highest band every type
+  // occurs within a cycle, but neither a fixed sequence nor fixed time interval.
+  if(this.band!==band||!this.bag.length){this.band=band;this.bag=band===1?['leaf','stick','leaf']:band===2?['leaf','stick','branch','stick']:band===3?['leaf','stick','branch','log','branch']:['leaf','stick','branch','log','tree'];for(let i=this.bag.length-1;i>0;i--){let j=Math.floor(this.random()*(i+1));[this.bag[i],this.bag[j]]=[this.bag[j],this.bag[i]]}}
+  return this.bag.pop();
  }
  update({t,radius,depth,clearance,count,speed,direction,turbulence,clock,waveTime,surface,route,valid,severity=0}){
-  const dt=this.last===null?0:Math.min(.07,Math.max(0,(t-this.last)/1000));this.last=t;
-  this.sticks.count=this.leaves.count=this.trees.count=0;if(depth<=clearance+.24||count===0||!Number.isFinite(depth))return;
-  const radians=direction*Math.PI/180,dx=Math.cos(radians),dz=Math.sin(radians),amp=turbulence/100;let ns=0,nl=0,nt=0;const treeTarget=Math.min(12,Math.round(Math.max(0,severity-.30)*Math.min(120,count)/6));
-  for(let i=0;i<Math.min(120,count);i++){
-   const p=this.items[i],y=-clearance-.16-p.f*Math.max(0,depth-clearance-.32),phase=clock*.9+p.phase;
-   const cross=Math.sin(phase)*amp*.65,vertical=Math.cos(phase)*amp*.10;
-   const tree=i%2===0&&i<treeTarget*2;const floating=tree||i%3===0;const treeScale=Math.min(radius*.45,2.0+severity*5.8+p.f*1.1);const pad=tree?treeScale*.7:.26;let yy=floating?0:Math.min(-clearance-.12,Math.max(-depth+.12,y+vertical));
-   if(p.radius!==radius||!Number.isFinite(p.px)){p.radius=radius;p.px=p.x*p.u*radius;p.pz=p.z*p.u*radius;}
-   const stepX=(dx*speed-dz*cross)*dt,stepZ=(dz*speed+dx*cross)*dt;
-   if(floating&&surface)yy=surface(p.px,p.pz)+.018;let q=route?route(p.px,p.pz,yy,dt,speed,pad):[p.px+stepX,p.pz+stepZ];
-   if(!q||Math.hypot(...q)>radius*.96-(tree?pad:0)){const a=p.phase+clock*.23;const rr=Math.max(0,radius*.87-(tree?pad:0));q=[Math.cos(a)*rr,Math.sin(a)*rr];}
-   [p.px,p.pz]=q;
-   if(floating&&surface)yy=surface(...q)+.018;
-   if(valid&&!valid(...q,yy,pad))continue;
-   const o=this.obj;o.position.set(p.px,yy,p.pz);o.rotation.set(floating?Math.PI/2+amp*.18*Math.sin(waveTime+p.phase):phase*.31+amp*Math.sin(phase*1.6),radians+phase*.24,floating?amp*.17*Math.cos(waveTime+p.phase):phase*.57);
-   if(tree){o.scale.setScalar(treeScale);o.rotation.set(Math.PI/2+amp*.10*Math.sin(waveTime+p.phase),radians+phase*.10,amp*.12*Math.cos(waveTime+p.phase));o.updateMatrix();this.trees.setMatrixAt(nt++,o.matrix);}
-   else if(p.type===0){o.scale.setScalar(.65+.6*p.f);o.scale.y*=.38+.43*p.f+1.3*severity;o.updateMatrix();this.sticks.setMatrixAt(ns++,o.matrix);}
-   else{if(floating){o.rotation.x=amp*.2*Math.sin(waveTime+p.phase);o.rotation.z=amp*.2*Math.cos(waveTime+p.phase);}o.scale.set(.065+.06*p.f,.011,.12+.08*p.f);o.updateMatrix();this.leaves.setMatrixAt(nl++,o.matrix);}
+  const dt=this.last===null?0:Math.min(.08,Math.max(0,(t-this.last)/1000));this.last=t;this.elapsed+=dt;
+  const r=this.random,band=severity<.07?0:severity<.26?1:severity<.48?2:severity<.75?3:4;
+  const meshes=[this.sticks,this.leaves,this.logs,this.trees];for(const m of meshes)m.count=0;
+  if(depth<=clearance+.24||count===0||band===0||!Number.isFinite(depth)){this.items=[];this.next=0;this.bag=[];this.band=-1;return;}
+  const radians=direction*Math.PI/180,dx=Math.cos(radians),dz=Math.sin(radians),amp=turbulence/100,amount=count/120,maxActive=Math.max(1,Math.ceil((2+band*2)*amount)),rate=(.055+.045*band)*amount;
+  const minBand={leaf:1,stick:1,branch:2,log:3,tree:4};
+  this.items=this.items.filter(p=>minBand[p.type]<=band&&p.radius===radius);
+  if(this.next===0)this.next=this.elapsed+.4+r()*2.8;
+  if(this.elapsed>=this.next){
+   // Randomly separated arrivals, often a long gap; density adjusts likelihood.
+   this.next=this.elapsed+1.5+(-Math.log(Math.max(.005,1-r()))/Math.max(.025,rate));
+   if(this.items.length<maxActive){
+    const type=this.typeFor(band),size=type==='tree'?Math.min(radius*.46,4.4+r()*4.4):type==='log'?Math.min(radius*.36,1.7+r()*2.1):type==='branch'?1.05+r()*1.25:type==='stick'?.25+r()*.48:.12+r()*.16;
+    const pad=type==='leaf'?.14:Math.max(.12,size*.70),cross=(r()*2-1)*Math.max(0,(radius-pad)*.75),up=-Math.sqrt(Math.max(0,(radius*.89-pad)**2-cross*cross))*(.66+.33*r());
+    const x=dx*up-dz*cross,z=dz*up+dx*cross,floating=type==='tree'||type==='log'||r()<.62,yf=.1+r()*.8,phase=r()*6.283;
+    const y=floating?(surface?.(x,z)??0)+.018:-clearance-.16-yf*Math.max(0,depth-clearance-.32);
+    if(!valid||valid(x,z,y,pad))this.items.push({x,z,type,size,pad,floating,yf,phase,age:0,life:8+radius*2/Math.max(.6,speed)+r()*9,radius});
+   }
   }
-  this.sticks.count=ns;this.leaves.count=nl;this.trees.count=nt;this.trees.instanceMatrix.needsUpdate=true;this.sticks.instanceMatrix.needsUpdate=this.leaves.instanceMatrix.needsUpdate=true;
+  const retained=[];
+  for(const p of this.items){
+   p.age+=dt;const phase=p.phase+this.elapsed*(.7+amp*1.3),cross=Math.sin(phase)*amp*.5,vertical=Math.cos(phase)*amp*.10;
+   let y=p.floating?(surface?.(p.x,p.z)??0)+.018:Math.min(-clearance-.12,Math.max(-depth+.12,-clearance-.16-p.yf*Math.max(0,depth-clearance-.32)+vertical));
+   const stepX=(dx*speed-dz*cross)*dt,stepZ=(dz*speed+dx*cross)*dt;
+   const q=route?route(p.x,p.z,y,dt,speed,p.pad):[p.x+stepX,p.z+stepZ];
+   if(!q||Math.hypot(...q)>radius-p.pad||p.age>p.life)continue;
+   if(p.floating)y=(surface?.(...q)??0)+.018;
+   if(valid&&!valid(...q,y,p.pad)){retained.push(p);continue;}
+   [p.x,p.z]=q;retained.push(p);
+   const o=this.obj;o.position.set(p.x,y,p.z);
+   const floatTilt=amp*.18*Math.sin(waveTime+p.phase);
+   o.rotation.set(p.floating?Math.PI/2+floatTilt:phase*.31+amp*Math.sin(phase*1.6),radians+p.phase+Math.sin(phase*.6)*amp*.4,p.floating?amp*.17*Math.cos(waveTime+p.phase):phase*.57);
+   let mesh=this.sticks;
+   if(p.type==='tree'){mesh=this.trees;o.scale.setScalar(p.size);}
+   else if(p.type==='log'){mesh=this.logs;o.scale.setScalar(p.size);o.scale.x*=.85;o.scale.z*=.85;}
+   else if(p.type==='leaf'){mesh=this.leaves;if(p.floating)o.rotation.set(floatTilt,radians+p.phase,amp*.18*Math.cos(waveTime+p.phase));o.scale.set(p.size*.52,.015,p.size*.75);}
+   else{o.scale.setScalar(p.size);}
+   o.updateMatrix();mesh.setMatrixAt(mesh.count++,o.matrix);
+  }
+  this.items=retained;for(const m of meshes)m.instanceMatrix.needsUpdate=true;
  }
 }
