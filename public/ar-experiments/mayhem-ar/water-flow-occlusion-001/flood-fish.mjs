@@ -6,10 +6,10 @@ export const MAX_FLOOD_FISH=100;
 export function fishVolume(radius,waterHeight,free,wanted,waveClearance=0){
  // The ground point is a local zero, not a surveyed river bottom. At a bridge the
  // deck is not the bed. A shallow positive Anywhere scenario constrains the fish.
- const depth=free&&waterHeight>=0?Math.min(3.2,waterHeight):3.2;
+ const depth=free&&waterHeight>=0?Math.min(20,waterHeight):3.2;
  if(!Number.isFinite(waterHeight)||depth<.82+waveClearance||wanted<=0)return {count:0,depth:Math.max(0,depth),spread:1,heightSpread:0};
  const count=Math.min(MAX_FLOOD_FISH,Math.round(wanted),Math.max(1,Math.floor(Math.PI*(radius*.69)**2/0.78)));
- return {count,depth,spread:Math.max(.5,Math.min(20,radius*.68/(.45*Math.sqrt(count)))),heightSpread:Math.max(0,Math.min(2.5,depth-.78-waveClearance))};
+ return {count,depth,spread:Math.max(.5,Math.min(20,radius*.68/(.45*Math.sqrt(count)))),heightSpread:Math.max(0,Math.min(19,depth-.78-waveClearance))};
 }
 export class FloodFish {
  constructor(renderer,parent,onStatus){
@@ -23,7 +23,7 @@ export class FloodFish {
  configure(radius,dy,free,count,waveClearance=0){
   this.params=[radius,dy,free,count,waveClearance];this.waveClearance=waveClearance;const v=fishVolume(radius,dy,free,count,waveClearance);this.volume=v;
   const key=[v.count,v.spread,v.heightSpread].join(':');if(this.ready&&v.count>0){
-   if(!this.field){this.field=new FishField({count:v.count,seed:20261218,size:1,spread:v.spread,species:'mixed',heightSpread:v.heightSpread});this.field.shadows.visible=false;this.parent.add(this.field.root);this.key=key}
+   if(!this.field){this.field=new FishField({count:v.count,seed:20261218,size:1,spread:v.spread,species:'mixed',heightSpread:v.heightSpread});this.field.heightSpread=v.heightSpread;this.field.updateBounds();this.field.shadows.visible=false;this.parent.add(this.field.root);this.key=key}
    else if(this.key!==key){this.field.heightSpread=v.heightSpread;this.field.configure({count:v.count,size:1,spread:v.spread,shape:'circle'});this.field.shadows.visible=false;this.key=key}
    // Keep the complete animated body envelope below the surface, never let a fin cross it.
    const fit=Math.min(1,(radius-.25)/Math.max(.25,this.field.sim.radius+.25));
