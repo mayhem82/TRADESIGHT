@@ -1,0 +1,34 @@
+{
+  "schema": "mayhem-public-gauge-feed-v1",
+  "checked_at": "2026-12-28T01:31:46.965147+00:00",
+  "rows": [
+    {
+      "station_id": "059122",
+      "height": 0.66,
+      "datetime": "2026-12-28T11:57:00+11:00",
+      "source": "BOM official table",
+      "source_url": "https://www.bom.gov.au/fwo/IDN60232/IDN60232.059122.tbl.shtml",
+      "issued": "2026-12-28T12:23:00+11:00",
+      "raw_sha256": "1314c19d4c69c9d1605dd3ea44a334d6f527967bd442cb63092f40356af149dc"
+    },
+    {
+      "station_id": "559038",
+      "height": 0.97,
+      "datetime": "2026-12-28T12:00:00+11:00",
+      "source": "BOM official table",
+      "source_url": "https://www.bom.gov.au/fwo/IDN60232/IDN60232.559038.tbl.shtml",
+      "issued": "2026-12-28T12:23:00+11:00",
+      "raw_sha256": "e9e12a5941fcf289a2dad7a048c333aab15ed146b059a8ea8c65f7ff20d030d6"
+    },
+    {
+      "station_id": "559067",
+      "height": 0.4,
+      "datetime": "2026-12-28T07:51:00+11:00",
+      "source": "BOM official table",
+      "source_url": "https://www.bom.gov.au/fwo/IDN60232/IDN60232.559067.tbl.shtml",
+      "issued": "2026-12-28T12:23:00+11:00",
+      "raw_sha256": "aee2590359d51538e3d45d1d7f1f38bb1a24a74ec8238f35fc51a1437586f3e9"
+    }
+  ],
+  "errors": {}
+}
