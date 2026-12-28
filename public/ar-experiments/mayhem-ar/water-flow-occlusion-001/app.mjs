@@ -108,12 +108,12 @@ function roomUI(){
  const instruction=ground?'Aim at the actual floor and move the phone slowly until the green marker appears.':roomMode==='walls'?'Aim at each wall corner where it meets the floor.':roomMode==='door'?'Aim at the bases of both door jambs on the same captured wall.':roomMode==='window'?'Aim at one lower corner, then the diagonally opposite upper corner of the window.':top?'Aim at the real furniture top and capture its height.':'Aim at three consecutive floor-level corners of the furniture footprint.';
  $('room-step').textContent=roomNotice||(!planner.visible&&planner.placed?'Tracking lost — pause, then point at the mapped room.':instruction);
  $('room-capture').textContent=name;$('room-capture').disabled=!planner.placed?!planner.candidate:!roomHit||!planner.visible;
- $('room-height-wrap').hidden=roomMode==='window'||(roomMode==='furniture'&&!top);
+ $('room-height-wrap').hidden=roomMode==='window'||roomMode==='furniture';
  $('room-height-label').textContent=roomMode==='door'?'Door height (m)':roomMode==='furniture'?'Furniture height (m)':'Wall height (m)';
  $('room-use-height').hidden=true;$('room-use-height').disabled=!planner.visible;
  $('room-chain-actions').hidden=roomMode!=='walls';$('room-finish').disabled=!n;$('room-close').disabled=roomChainCount<2||!roomChainStart;
  $('room-show').disabled=!w.length||!planner.visible;
- $('room-help').textContent=ground?'Floor zero establishes the real room coordinates.':roomHit?'Green marker = capture ready.':'Move slowly and aim at the requested feature; green marker must appear.';
+ $('room-help').textContent=ground?'Floor zero establishes the real room coordinates.':roomHit?'Green marker = capture ready.':(top?'Move slowly around the furniture and aim at its top until the green marker appears.':'Move slowly and aim at the requested feature; green marker must appear.');
 }
 function setRoomEditing(on){roomEditing=on;$('overlay').classList.toggle('room-edit',on);if(on)$('overlay').classList.remove('clean');$('room-toolbar').hidden=!on;roomMarkers.visible=false;clearRoomPoints();if(on){roomMode='walls';$('room-height').value=2.5}bandGroup.visible=!on&&relativeHeight(level,anchor)!==null;syncWater();if(on)roomUI()}
 function scanRoom(frame,t,pose){
@@ -121,13 +121,13 @@ function scanRoom(frame,t,pose){
  if(!planner.placed||!planner.visible||!pose){roomUI();return}
  const ray=cameraRay(pose.transform.matrix),origin=originArray(),a=floorPlan.align;
  if(!ray){roomUI();return}
- const hits=[];try{for(const hit of frame.getHitTestResults(planner.source)){const m=hit.getPose(planner.reference)?.transform.matrix;if(m&&m[5]>.7&&[m[12],m[13],m[14]].every(Number.isFinite))hits.push([m[12],m[13],m[14]])}}catch{}
+ const hits=[],topHits=[];try{for(const hit of frame.getHitTestResults(planner.source)){const m=hit.getPose(planner.reference)?.transform.matrix;if(m&&[m[12],m[13],m[14]].every(Number.isFinite)){if(m[5]>.7)hits.push([m[12],m[13],m[14]]);if(m[5]>.3)topHits.push([m[12],m[13],m[14]])}}}catch{}
  let p=null,index=-1;
  if(roomFloorRelative===null){if(hits.length)p=hits[0]}
  else if(roomMode==='door'||roomMode==='window'){
   const q=nearestAimWall(ray,floorPlan.walls,origin,a,roomWall);if(q&&(roomWall<0||q.index===roomWall)&&(roomMode!=='door'||Math.abs(q.q.y)<.3)){p=q.point;index=q.index}
  }else if(roomMode==='furniture'&&roomPoints.length===3){
-  p=hits.find(h=>{const z=sceneToPlan(h,origin,a);return furnitureContains(roomFurniture,z)&&z[1]-roomFurniture.a[1]>.1&&z[1]-roomFurniture.a[1]<=10})||null;
+  p=topHits.find(h=>{const z=sceneToPlan(h,origin,a);return furnitureContains(roomFurniture,z)&&z[1]-roomFurniture.a[1]>.1&&z[1]-roomFurniture.a[1]<=10})||null;
  }else{
   const y=origin[1]+roomFloorRelative;p=hits.find(h=>Math.abs(h[1]-y)<.10)||floorIntersection(ray,y);if(p)p=[p[0],y,p[2]];
  }
