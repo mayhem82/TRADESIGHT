@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/flood-height-gauge-feed.yml'
+      - 'ar-source/flood-height-001/collector/collect_gauges.py'
 permissions:
   contents: write
 concurrency:
