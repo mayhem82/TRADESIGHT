@@ -1,17 +1,27 @@
 import {wallShape,insideWall,hitWall} from './fish-field/wall-math.js';
 const P={index:0,radius:0,factor:1};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-export const MAX_WALLS=16;
-export function makeWall(a,b,{height=2.5,thickness=.2,gap=0,doorHeight=2.1,doorAt=.5}={}){
+export const MAX_WALLS=40;
+export function makeWall(a,b,{height=2.5,thickness=.2,gap=0,doorHeight=2.1,doorAt=.5,openings=[],kind='wall'}={}){
  if(!a?.every(Number.isFinite)||!b?.every(Number.isFinite)||a.length!==3||b.length!==3)throw Error('Select two valid floor points');
- const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz);
- if(length<.3||length>60)throw Error('Wall must be 0.3–60 m long');
- return {a:a.slice(),b:b.slice(),height:clamp(+height||2.5,.3,10),thickness:clamp(+thickness||.2,.08,2),gap:clamp(+gap||0,0,Math.max(0,length-.3)),doorHeight:clamp(+doorHeight||2.1,.3,10),doorAt:clamp(Number.isFinite(+doorAt)?+doorAt:.5,0,1)};
+ const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz),furniture=kind==='furniture';
+ if(length<(furniture?.15:.30)||length>60)throw Error(furniture?'Furniture edge is too short':'Wall must be 0.3–60 m long');
+ const h=clamp(+height||2.5,furniture?.10:.3,10),t=clamp(+thickness||.2,.08,furniture?15:2);
+ const apertures=furniture?[]:Array.isArray(openings)?openings.slice(0,12).filter(o=>[o.start,o.end,o.sill,o.top].every(Number.isFinite)).map(o=>({type:o.type==='window'?'window':'door',start:clamp(o.start,0,length),end:clamp(o.end,0,length),sill:clamp(o.sill,0,h),top:clamp(o.top,0,h)})).filter(o=>o.end-o.start>=.04&&o.top-o.sill>=.04):[];
+ return {a:a.slice(),b:b.slice(),kind:furniture?'furniture':'wall',height:h,thickness:t,gap:furniture?0:clamp(+gap||0,0,Math.max(0,length-.3)),doorHeight:clamp(+doorHeight||2.1,.3,10),doorAt:clamp(Number.isFinite(+doorAt)?+doorAt:.5,0,1),openings:apertures};
+}
+export function aperturesOf(w){
+ const len=Math.hypot(w.b[0]-w.a[0],w.b[2]-w.a[2]);if(w.kind==='furniture')return [];const out=(w.openings||[]).map(o=>({...o}));
+ if(w.gap>0){const centre=clamp((w.doorAt??.5)*len,w.gap/2+.15,len-w.gap/2-.15);out.push({type:'door',start:centre-w.gap/2,end:centre+w.gap/2,sill:0,top:Math.min(w.doorHeight,w.height)})}
+ return out;
 }
 export function wallSegments(w){
- const dx=w.b[0]-w.a[0],dz=w.b[2]-w.a[2],length=Math.hypot(dx,dz),base=Math.min(w.a[1],w.b[1]),yaw=-Math.atan2(dz,dx),gap=w.gap,top=Math.min(w.doorHeight,w.height);
- const result=[];function piece(t0,t1,y,h){if(t1-t0<.04||h<.02)return;const t=(t0+t1)/(2*length);result.push(wallShape({x:w.a[0]+dx*t,z:w.a[2]+dz*t,width:t1-t0,thickness:w.thickness,yaw,base:y,height:h}))}
- if(gap>0){const centre=clamp((w.doorAt??.5)*length,gap/2+.15,length-gap/2-.15),l=centre-gap/2,r=centre+gap/2;piece(0,l,base,w.height);piece(r,length,base,w.height);piece(l,r,base+top,w.height-top)}else piece(0,length,base,w.height);
+ const dx=w.b[0]-w.a[0],dz=w.b[2]-w.a[2],length=Math.hypot(dx,dz),base=Math.min(w.a[1],w.b[1]),yaw=-Math.atan2(dz,dx),holes=aperturesOf(w),result=[];
+ function piece(t0,t1,y,h){if(t1-t0<.002||h<.002)return;const t=(t0+t1)/(2*length);result.push(wallShape({x:w.a[0]+dx*t,z:w.a[2]+dz*t,width:t1-t0,thickness:w.thickness,yaw,base:base+y,height:h,kind:w.kind||'wall'}))}
+ // Partition along vertical levels, merge adjacent solid runs. Multiple doors and windows
+ // are subtracted from the same wall volume; furniture remains a filled footprint.
+ const ys=[...new Set([0,w.height,...holes.flatMap(o=>[clamp(o.sill,0,w.height),clamp(o.top,0,w.height)])])].sort((a,b)=>a-b);
+ for(let k=0;k<ys.length-1;k++){let y0=ys[k],y1=ys[k+1],mid=(y0+y1)/2;const cuts=holes.filter(o=>mid>o.sill&&mid<o.top).map(o=>[clamp(o.start,0,length),clamp(o.end,0,length)]).sort((a,b)=>a[0]-b[0]);let at=0;for(const [l,r] of cuts){if(l>at)piece(at,l,y0,y1-y0);at=Math.max(at,r)}if(at<length)piece(at,length,y0,y1-y0)}
  return result;
 }
 export function surfaceWalls(walls,y){return walls.flatMap(wallSegments).filter(w=>y>=w.base-.025&&y<=w.base+w.height+.025)}

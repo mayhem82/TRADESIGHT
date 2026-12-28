@@ -1,10 +1,11 @@
 import * as T from 'three';
-import {blocked,sweeps} from './flow-walls.mjs';
-import {FlowVisual} from './flow-visual.mjs?v=immersion-2';
-import {FloorPlan} from './floor-plan.mjs';
+import {blocked,sweeps} from './flow-walls.mjs?v=room-capture-3';
+import {FlowVisual} from './flow-visual.mjs?v=room-capture-3';
+import {FloorPlan} from './floor-plan.mjs?v=room-capture-3';
+import {sceneToPlan,planToScene,cameraRay,floorIntersection,nearestAimWall,openingFromPoints,furnitureFootprint,furnitureContains} from './room-capture.mjs?v=room-capture-3';
 import {MudLayer} from './mud-layer.mjs?v=mud-1';
 import {UnderwaterVolume,FloodDebris} from './underwater.mjs?v=immersion-2';
-import {FloodFish} from './flood-fish.mjs?v=current-2';
+import {FloodFish} from './flood-fish.mjs?v=room-capture-3';
 import {GroundPlacement} from './ground-placement.mjs';
 import {BASE,GAUGES,DECK_SOURCE,BOM_SOURCE,FEED,MAX_AGE,nativeIntent,selectOfficialObservation,checkedLevel,anchorFor,relativeHeight,makeRecord} from './logic.mjs';
 const $=id=>document.getElementById(id);
@@ -31,6 +32,7 @@ function refreshUI(){
  $('gauge').textContent=level===null?'Unavailable':fmt(level)+' m';$('ar-gauge').textContent=$('gauge').textContent;if(level!==null){$('level').value=Math.max(free?-10:0,Math.min(20,level));$('ar-slider').value=$('level').value}
  $('radius-value').textContent=radius+' m';const dy=relativeHeight(level,anchor);$('relative').textContent=dy===null?'Choose a valid height and reference.':'Height relative to '+(free?'placed ground':'reference')+': '+sign(dy)+' m.';
  $('ar-bridge').textContent=d.name;$('ar-level').textContent=dy===null?'No current band':free?'Local ground scenario · '+sign(dy)+' m relative to ground':mode+' · '+fmt(level)+' m gauge · '+sign(dy)+' m relative to anchor';
+ $('room-start').disabled=!xrSupported||!$('room-ready').checked; $('room-support').textContent=xrSupported?'Live camera AR available.':'Requires a phone with WebXR immersive AR and hit testing. No camera-only substitute.';
  $('ar').disabled=!xrSupported||!anchor||!$('confirm-reference').checked||dy===null;
  const preset=bridge==='bellbrook'&&kind==='deck'&&['Minor','Moderate','Major'].includes(mode);
  $('native-band').setAttribute('aria-disabled',String(!preset||!$('confirm-reference').checked));
@@ -72,41 +74,112 @@ const waterSurface=new T.Mesh(new T.PlaneGeometry(2,2,128,128),waterMaterial);wa
 const mudLayer=new MudLayer(scene,bandGroup,waterSurface,waterMaterial);
 function waveAmplitude(){const dy=relativeHeight(level,anchor);return Math.min(.55*turbulence/100,isAnywhere()&&dy!==null&&dy>=0?dy*.32:Infinity)}
 function syncWater(){const radians=flowDirection*Math.PI/180;waterMaterial.uniforms.alpha.value=1-transparency/100;waterMaterial.uniforms.direction.value.set(Math.cos(radians),-Math.sin(radians));waterMaterial.uniforms.roughness.value=turbulence/100;waterMaterial.uniforms.amplitude.value=waveAmplitude();waterMaterial.uniforms.radius.value=radius;waterSurface.scale.set(radius,radius,1);mudLayer.sync(radius,mudTransparency,mudColour);for(const prefix of ['','ar-']){ $(prefix+'transparency').value=transparency;$(prefix+'transparency-value').textContent=transparency+'%';$(prefix+'flow-speed').value=flowSpeed;$(prefix+'speed-value').textContent=flowSpeed.toFixed(2)+' m/s';$(prefix+'flow-direction').value=flowDirection;$(prefix+'direction-value').textContent=flowDirection+'°';$(prefix+'show-grid').checked=showGrid;$(prefix+'turbulence').value=turbulence;$(prefix+'turbulence-value').textContent=turbulence+'%';$(prefix+'fish-count').value=fishCount;$(prefix+'fish-count-value').textContent=fishField.actual!=null&&fishField.actual!==fishCount?fishField.actual+' / '+fishCount:String(fishCount);}if(bandGeometry)bandGeometry.visible=showGrid;
- fishField.configure(radius,relativeHeight(level,anchor),isAnywhere(),fishCount,waveAmplitude());floorPlan.setRadius(radius);const waterY=relativeHeight(level,anchor);if(waterY!==null)flowVisual.rebuild(floorPlan.sceneWalls(),radius,waterY,flowDirection,floorPlan.guides);else flowVisual.streamRoot.visible=false;for(const prefix of ['','ar-'])$(prefix+'fish-count-value').textContent=fishCount===0?'Off':fishField.ready?(fishField.actual===fishCount?String(fishCount):fishField.actual+' / '+fishCount):String(fishCount);
+ fishField.configure(radius,relativeHeight(level,anchor),isAnywhere(),fishCount,waveAmplitude());floorPlan.setRadius(radius);const waterY=relativeHeight(level,anchor);if(waterY!==null)flowVisual.rebuild(floorPlan.sceneWalls(),radius,waterY,flowDirection,floorPlan.guides||roomEditing,roomEditing);else flowVisual.streamRoot.visible=false;for(const prefix of ['','ar-'])$(prefix+'fish-count-value').textContent=fishCount===0?'Off':fishField.ready?(fishField.actual===fishCount?String(fishCount):fishField.actual+' / '+fishCount):String(fishCount);
  $('water-tint').style.opacity='0';for(const prefix of ['','ar-']){ $(prefix+'debris').value=debrisDensity;$(prefix+'debris-value').textContent=debrisDensity+'%';$(prefix+'mud-transparency').value=mudTransparency;$(prefix+'mud-transparency-value').textContent=mudTransparency+'%';$(prefix+'mud-colour').value=mudColour;}}
 for(const prefix of ['','ar-']){$(prefix+'mud-transparency').oninput=()=>{mudTransparency=Number($(prefix+'mud-transparency').value);syncWater()};$(prefix+'mud-colour').oninput=()=>{mudColour=$(prefix+'mud-colour').value;syncWater()};$(prefix+'debris').oninput=()=>{debrisDensity=Number($(prefix+'debris').value);syncWater()}; $(prefix+'transparency').oninput=()=>{transparency=Number($(prefix+'transparency').value);syncWater()};$(prefix+'flow-speed').oninput=()=>{flowSpeed=Number($(prefix+'flow-speed').value);syncWater()};$(prefix+'flow-direction').oninput=()=>{flowDirection=Number($(prefix+'flow-direction').value);syncWater()};$(prefix+'show-grid').onchange=()=>{showGrid=$(prefix+'show-grid').checked;syncWater()};$(prefix+'fish-count').oninput=()=>{fishCount=Number($(prefix+'fish-count').value);syncWater()};$(prefix+'turbulence').oninput=()=>{turbulence=Number($(prefix+'turbulence').value);syncWater()};}
-function updateWater(t,pose){if(lastWaterTime!==null){const delta=Math.min(.1,Math.max(0,(t-lastWaterTime)/1000));flowClock+=delta*flowSpeed;waveClock+=delta*(.35+turbulence/100*1.65)}lastWaterTime=t;waterMaterial.uniforms.time.value=flowClock;waterMaterial.uniforms.waveTime.value=waveClock;const p=pose?.transform?.matrix;const dy=relativeHeight(level,anchor);const visible=!!(session&&root.visible&&p&&dy!==null);const next=visible&&p[13]<root.position.y+dy&&Math.hypot(p[12]-root.position.x,p[14]-root.position.z)<=radius;eyeDepth=next?Math.max(0,root.position.y+dy-p[13]):0;underwater=next;immersion.update({active:underwater,centre:root.position,depth:eyeDepth,radius,transparency,turbulence,clock:flowClock,direction:flowDirection,speed:flowSpeed});mudLayer.update({submerged:underwater,centre:root.position,depth:eyeDepth,radius,direction:flowDirection,clock:flowClock,waveTime:waveClock,turbulence});if(root.visible&&bandGroup.visible){fishField.update(t,flowClock,flowSpeed,flowDirection,transparency,turbulence/100,waveClock,Math.max(0,Math.min(1,isAnywhere()?((dy??0)-1.25)/6.25:bridge==='bellbrook'?((level??0)-4.5)/9:((dy??0)+1)/7)));flowVisual.update(t,flowSpeed,transparency,turbulence/100,flowClock,waveClock,waveAmplitude())}
+function updateWater(t,pose){if(lastWaterTime!==null){const delta=Math.min(.1,Math.max(0,(t-lastWaterTime)/1000));flowClock+=delta*flowSpeed;waveClock+=delta*(.35+turbulence/100*1.65)}lastWaterTime=t;waterMaterial.uniforms.time.value=flowClock;waterMaterial.uniforms.waveTime.value=waveClock;const p=pose?.transform?.matrix;const dy=relativeHeight(level,anchor);const visible=!!(!roomEditing&&session&&root.visible&&p&&dy!==null);const next=visible&&p[13]<root.position.y+dy&&Math.hypot(p[12]-root.position.x,p[14]-root.position.z)<=radius;eyeDepth=next?Math.max(0,root.position.y+dy-p[13]):0;underwater=next;immersion.update({active:underwater,centre:root.position,depth:eyeDepth,radius,transparency,turbulence,clock:flowClock,direction:flowDirection,speed:flowSpeed});mudLayer.update({submerged:underwater,centre:root.position,depth:eyeDepth,radius,direction:flowDirection,clock:flowClock,waveTime:waveClock,turbulence});if(root.visible&&bandGroup.visible){fishField.update(t,flowClock,flowSpeed,flowDirection,transparency,turbulence/100,waveClock,Math.max(0,Math.min(1,isAnywhere()?((dy??0)-1.25)/6.25:bridge==='bellbrook'?((level??0)-4.5)/9:((dy??0)+1)/7)));flowVisual.update(t,flowSpeed,transparency,turbulence/100,flowClock,waveClock,waveAmplitude())}
  const debrisDepth=isAnywhere()?Math.max(0,dy??0):Math.max(3.2,eyeDepth+1.5);const options={t,radius,depth:debrisDepth,clearance:waveAmplitude(),count:Math.round(debrisDensity*1.2),speed:flowSpeed,direction:flowDirection,turbulence,clock:flowClock,waveTime:waveClock,severity:Math.max(0,Math.min(1,isAnywhere()?((dy??0)-1.25)/6.25:bridge==='bellbrook'?((level??0)-4.5)/9:((dy??0)+1)/7))};if(flowVisual.grid&&fishField.allWallSegments){const parts=fishField.allWallSegments;const at=y=>parts.filter(w=>w.base<=dy+y+.23&&w.base+w.height>=dy+y-.23);options.valid=(x,z,y,pad)=>!blocked(at(y),x,z,pad);options.route=(x,z,y,dt,speed,pad)=>{const grid=y<-.7?flowVisual.deepGrid:flowVisual.grid;const walls=at(y);const q=grid.advance(x,z,dt,speed);if(q&&!blocked(walls,...q,pad)&&!sweeps(walls,x,z,q[0]-x,q[1]-z,pad))return q;return[x,z]};}options.surface=(x,z)=>{const angle=flowDirection*Math.PI/180;let hx=Math.cos(angle),hz=Math.sin(angle),mag=1;if(flowVisual.grid){const[u,v]=flowVisual.grid.velocity(x,z);mag=Math.hypot(u,v);if(mag>.025){hx=u/mag;hz=v/mag;}}const a=x*hx+z*hz-flowClock*mag,b=x*hz-z*hx,r=Math.hypot(x,z)/radius,e=Math.max(0,Math.min(1,(r-.88)/.12)),edge=1-e*e*(3-2*e);return waveAmplitude()*edge*(.43*Math.sin(a*1.6+b*.45+waveClock*1.4)+.26*Math.sin(a*2.75-b*1.15-waveClock*2.3)+.19*Math.sin(a*.95+b*1.4+waveClock*.83)+.12*Math.sin(a*4.1+b*2.05-waveClock*3.6));};if(root.visible&&bandGroup.visible){debris.update(options);fishField.silt.material.opacity*=debrisDensity/100*Math.max(0,Math.min(1,(options.severity-.07)*2));}}
 
 let bandGeometry=null;
 function bandColor(){return mode==='Minor'?0x65e59a:mode==='Moderate'?0xffce72:mode==='Major'?0xff776d:mode==='Current'?0x45cef7:mode==='Deck'?0xe4ecd1:0xc6aaff}
 function bandSegments(rad){let pts=[];const step=rad>=18?3:rad>=8?2:1;for(let x=-rad;x<=rad;x+=step){let z=Math.sqrt(Math.max(0,rad*rad-x*x));pts.push([x,0,-z],[x,0,z],[ -z,0,x],[z,0,x]);}for(let i=0;i<96;i++){const t=i*Math.PI*2/96,u=(i+1)*Math.PI*2/96;pts.push([Math.cos(t)*rad,0,Math.sin(t)*rad],[Math.cos(u)*rad,0,Math.sin(u)*rad])}return pts}
-function updateBands(){const dy=relativeHeight(level,anchor);bandGroup.visible=dy!==null;
+function updateBands(){const dy=relativeHeight(level,anchor);bandGroup.visible=!roomEditing&&dy!==null;
  if(bandGeometry) {bandGeometry.geometry.dispose();bandGeometry.material.dispose();bandGroup.remove(bandGeometry);bandGeometry=null}
  if(dy===null){flowVisual.streamRoot.visible=false;fishField.configure(radius,dy,isAnywhere(),0);return}const geom=new T.BufferGeometry().setFromPoints(bandSegments(radius).map(p=>new T.Vector3(...p)));bandGeometry=new T.LineSegments(geom,new T.LineBasicMaterial({color:bandColor(),transparent:true,opacity:.77}));bandGroup.add(bandGeometry);bandGroup.position.y=dy;syncWater();
 }
 function previewPose(){camera.position.set(radius*.95,Math.max(6,radius*.88+Math.abs(relativeHeight(level,anchor)||0)*.35),radius*1.05);camera.lookAt(0,(relativeHeight(level,anchor)||0)*.45,0)}
 function resize(){if(session)return;const w=$('view').clientWidth,h=$('view').clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();previewPose()}window.addEventListener('resize',resize);
-const planner=new GroundPlacement();let wallPoint=null,wallHit=null,wallCapture=false;
-const wallMarker=new T.Mesh(new T.SphereGeometry(.07,12,8),new T.MeshBasicMaterial({color:0xffcf68,depthTest:false}));wallMarker.visible=false;scene.add(wallMarker);
-function cancelWall(){wallCapture=false;wallPoint=null;wallHit=null;wallMarker.visible=false;$('ar-capture-wall').textContent='Start wall from floor point'}
-$('ar-cancel-wall').onclick=cancelWall;$('ar-capture-wall').onclick=()=>{if(!planner.placed||!planner.visible){floorPlan.status('Place the water reference before placing walls.');return}if(!wallCapture){wallCapture=true;floorPlan.status('Aim at the floor at wall start, then tap capture.');$('ar-capture-wall').textContent='Capture start';return}if(!wallHit||performance.now()-wallHit.time>400){floorPlan.status('Aim at a detected floor point first.');return}
- const local=wallHit.point.map((v,i)=>v-root.position.toArray()[i]);const a=-floorPlan.align.rotation*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=local[0]-floorPlan.align.x,z=local[2]-floorPlan.align.z,p=[x*c-z*s,local[1],x*s+z*c];
- if(!wallPoint){wallPoint=p;wallMarker.position.set(...wallHit.point);wallMarker.visible=true;$('ar-capture-wall').textContent='Capture end';floorPlan.status('Aim at the wall end on the floor and capture.');return}
- if(floorPlan.make(wallPoint,p,floorPlan.settings('ar-'))){cancelWall();floorPlan.status('Wall placed. Add another or hide outlines.')}
-};
-function scanWall(frame,t){wallHit=null;if(!wallCapture||!planner.placed||!planner.visible)return;try{for(const hit of frame.getHitTestResults(planner.source)){const m=hit.getPose(planner.reference)?.transform.matrix;if(m&&m[5]>.7&&[m[12],m[13],m[14]].every(Number.isFinite)){wallHit={point:[m[12],m[13],m[14]],time:t};break}}}catch{}if(wallHit){ring.visible=true;ring.position.set(...wallHit.point);ring.position.y+=.006;ring.rotation.set(-Math.PI/2,0,0)}}
-function endSession(){immersion.mesh.visible=false;mudLayer.volume.visible=false;cancelWall();underwater=false;syncWater();planner.end();session=null;frameView=null;photoPending=false;ring.visible=false;root.visible=true;root.position.set(0,0,0);root.rotation.y=0;scene.background=new T.Color(0x0a141c);$('overlay').classList.remove('live','clean');$('clean').textContent='Hide controls';resize();refreshUI();if(activeRecord)$('records').scrollIntoView({behavior:'smooth'})}
+const planner=new GroundPlacement();
+let roomEditing=false,newRoomPending=false,roomMode='walls',roomPoints=[],roomHit=null,roomWall=-1,roomChainStart=null,roomChainCount=0,roomFurniture=null,roomFloorRelative=null,roomNotice='';
+const roomMarkers=new T.Group();scene.add(roomMarkers);
+const markGeometry=new T.SphereGeometry(.045,12,8),gold=new T.MeshBasicMaterial({color:0xffcf68,depthTest:false}),green=new T.MeshBasicMaterial({color:0x64ffa7,depthTest:false});
+const marks=Array.from({length:4},(_,i)=>{const m=new T.Mesh(markGeometry,i===3?green:gold);m.renderOrder=20;roomMarkers.add(m);return m});
+const tracePositions=new Float32Array(12),traceGeometry=new T.BufferGeometry();traceGeometry.setAttribute('position',new T.BufferAttribute(tracePositions,3).setUsage(T.DynamicDrawUsage));const trace=new T.Line(traceGeometry,new T.LineBasicMaterial({color:0xffcf68,depthTest:false}));trace.renderOrder=19;trace.frustumCulled=false;roomMarkers.add(trace);roomMarkers.visible=false;
+const originArray=()=>root.position.toArray();
+function clearRoomPoints(){roomPoints=[];roomHit=null;roomWall=-1;roomChainStart=null;roomChainCount=0;roomFurniture=null;roomNotice=''}
+function roomModeSelect(m){clearRoomPoints();roomMode=m;$('room-height').value=m==='walls'?2.5:m==='door'?2.1:1;roomUI()}
+function roomUI(){
+ const w=floorPlan.walls.filter(w=>w.kind!=='furniture'),f=floorPlan.walls.length-w.length,op=w.flatMap(w=>w.openings||[]);
+ $('room-count').textContent=w.length+' walls · '+op.filter(o=>o.type==='door').length+' doors · '+op.filter(o=>o.type==='window').length+' windows · '+f+' furniture';
+ $('room-actions').hidden=!planner.placed||roomFloorRelative===null;
+ for(const [id,m] of [['room-walls','walls'],['room-door','door'],['room-window','window'],['room-furniture','furniture']]){$(id).classList.toggle('selected',roomMode===m);$(id).disabled=m!=='walls'&&!w.length}
+ const n=roomPoints.length,ground=!planner.placed||roomFloorRelative===null,top=roomMode==='furniture'&&n===3;
+ const name=ground?'Place floor reference':roomMode==='walls'?(n?'Mark next corner':'Mark first corner'):roomMode==='door'?(n?'Mark second jamb':'Mark first jamb'):roomMode==='window'?(n?'Mark opposite upper corner':'Mark lower corner'):top?'Capture furniture top':'Mark footprint corner '+(n+1)+' / 3';
+ const instruction=ground?'Aim at the actual floor and move the phone slowly until the green marker appears.':roomMode==='walls'?'Aim at each wall corner where it meets the floor.':roomMode==='door'?'Aim at the bases of both door jambs on the same captured wall.':roomMode==='window'?'Aim at one lower corner, then the diagonally opposite upper corner of the window.':top?'Aim at the real furniture top, or enter its measured height.':'Aim at three consecutive floor-level corners of the furniture footprint.';
+ $('room-step').textContent=roomNotice||(!planner.visible&&planner.placed?'Tracking lost — pause, then point at the mapped room.':instruction);
+ $('room-capture').textContent=name;$('room-capture').disabled=!planner.placed?!planner.candidate:!roomHit||!planner.visible;
+ $('room-height-wrap').hidden=roomMode==='window'||(roomMode==='furniture'&&!top);
+ $('room-height-label').textContent=roomMode==='door'?'Door height (m)':roomMode==='furniture'?'Furniture height (m)':'Wall height (m)';
+ $('room-use-height').hidden=!top;$('room-use-height').disabled=!planner.visible;
+ $('room-chain-actions').hidden=roomMode!=='walls';$('room-finish').disabled=!n;$('room-close').disabled=roomChainCount<2||!roomChainStart;
+ $('room-show').disabled=!w.length||!planner.visible;
+ $('room-help').textContent=ground?'Floor zero establishes the real room coordinates.':roomHit?'Green marker = capture ready.':'Move slowly and aim at the requested feature; green marker must appear.';
+}
+function setRoomEditing(on){roomEditing=on;$('overlay').classList.toggle('room-edit',on);if(on)$('overlay').classList.remove('clean');$('room-toolbar').hidden=!on;roomMarkers.visible=false;clearRoomPoints();if(on){roomMode='walls';$('room-height').value=2.5}bandGroup.visible=!on&&relativeHeight(level,anchor)!==null;syncWater();if(on)roomUI()}
+function scanRoom(frame,t,pose){
+ roomHit=null;roomMarkers.visible=false;if(!roomEditing)return;
+ if(!planner.placed||!planner.visible||!pose){roomUI();return}
+ const ray=cameraRay(pose.transform.matrix),origin=originArray(),a=floorPlan.align;
+ if(!ray){roomUI();return}
+ const hits=[];try{for(const hit of frame.getHitTestResults(planner.source)){const m=hit.getPose(planner.reference)?.transform.matrix;if(m&&m[5]>.7&&[m[12],m[13],m[14]].every(Number.isFinite))hits.push([m[12],m[13],m[14]])}}catch{}
+ let p=null,index=-1;
+ if(roomFloorRelative===null){if(hits.length)p=hits[0]}
+ else if(roomMode==='door'||roomMode==='window'){
+  const q=nearestAimWall(ray,floorPlan.walls,origin,a,roomWall);if(q&&(roomWall<0||q.index===roomWall)&&(roomMode!=='door'||Math.abs(q.q.y)<.3)){p=q.point;index=q.index}
+ }else if(roomMode==='furniture'&&roomPoints.length===3){
+  p=hits.find(h=>{const z=sceneToPlan(h,origin,a);return furnitureContains(roomFurniture,z)&&z[1]-roomFurniture.a[1]>.1&&z[1]-roomFurniture.a[1]<=10})||null;
+ }else{
+  const y=origin[1]+roomFloorRelative;p=hits.find(h=>Math.abs(h[1]-y)<.10)||floorIntersection(ray,y);if(p)p=[p[0],y,p[2]];
+ }
+ if(p){roomHit={point:p,p:sceneToPlan(p,origin,a),index,time:t};}
+ roomMarkers.visible=true;for(let i=0;i<3;i++){marks[i].visible=!!roomPoints[i];if(roomPoints[i])marks[i].position.set(...planToScene(roomPoints[i],origin,a))}
+ marks[3].visible=!!roomHit;if(roomHit)marks[3].position.set(...roomHit.point);
+ const pts=roomPoints.map(p=>new T.Vector3(...planToScene(p,origin,a)));if(roomHit)pts.push(new T.Vector3(...roomHit.point));for(let i=0;i<pts.length;i++)pts[i].toArray(tracePositions,i*3);traceGeometry.setDrawRange(0,pts.length);traceGeometry.attributes.position.needsUpdate=true;trace.visible=pts.length>1;
+ roomUI();
+}
+function roomHeight(){const n=Number($('room-height').value);if(!Number.isFinite(n)||n<.1||n>10)throw Error('Enter a height from 0.1 to 10 metres.');return n}
+function finishFurniture(h){if(!floorPlan.addFurniture(roomFurniture,h))throw Error('Furniture could not be added. Check dimensions and item limit.');clearRoomPoints();roomNotice='Furniture captured. Add another item or show flood.'}
+function roomCapture(){
+ try {
+ if(!planner.placed){if(!planner.place(performance.now()))return;if(newRoomPending){floorPlan.resetRoom();newRoomPending=false}roomFloorRelative=isAnywhere()?0:null;roomNotice='';roomUI();return}
+ if(!roomHit||performance.now()-roomHit.time>400||!planner.visible)throw Error('Aim again — a current tracked point is required.');
+ const p=roomHit.p;
+ if(roomFloorRelative===null){roomFloorRelative=p[1];roomNotice='Floor reference captured.'}
+ else if(roomMode==='walls'){
+  if(!roomPoints.length){roomPoints=[p];roomChainStart=p;roomNotice='First corner captured. Aim at next corner.'}
+  else{if(!floorPlan.make(roomPoints[0],p,{height:roomHeight(),thickness:.18,gap:0,openings:[]}))throw Error('Wall could not be added. Mark a distinct corner.');roomPoints=[p];roomChainCount++;roomNotice='Wall captured. Mark next corner or finish the chain.'}
+ }else if(roomMode==='door'||roomMode==='window'){
+  if(!roomPoints.length){roomPoints=[p];roomWall=roomHit.index;roomNotice='First corner captured. Aim at the other corner on this wall.'}
+  else{const opening=openingFromPoints(floorPlan.walls[roomWall],roomPoints[0],p,roomMode,roomMode==='door'?roomHeight():2.1);if(!floorPlan.addOpening(roomWall,opening))throw Error('Opening could not be added.');clearRoomPoints();roomNotice='Opening captured. Add another or choose furniture.'}
+ }else if(roomMode==='furniture'){
+  if(roomPoints.length<3){const next=[...roomPoints,p];if(next.length===3)roomFurniture=furnitureFootprint(...next);else if(next.length===2&&Math.hypot(next[1][0]-next[0][0],next[1][2]-next[0][2])<.15)throw Error('Choose a distinct footprint corner.');roomPoints=next;roomNotice=next.length===3?'Footprint captured. Capture top or enter measured height.':'Corner captured. Aim at next footprint corner.'}
+  else finishFurniture(p[1]-roomFurniture.a[1]);
+ }
+ }catch(e){roomNotice=e.message}roomHit=null;roomUI();
+}
+$('room-capture').onclick=roomCapture;
+for(const [id,m] of [['room-walls','walls'],['room-door','door'],['room-window','window'],['room-furniture','furniture']])$(id).onclick=()=>roomModeSelect(m);
+$('room-use-height').onclick=()=>{try{finishFurniture(roomHeight())}catch(e){roomNotice=e.message}roomUI()};
+$('room-finish').onclick=()=>{clearRoomPoints();roomNotice='Wall chain finished. Add openings or furniture.';roomUI()};
+$('room-close').onclick=()=>{try{if(roomChainCount<2||!roomChainStart)return;if(Math.hypot(roomPoints[0][0]-roomChainStart[0],roomPoints[0][2]-roomChainStart[2])>.15&&!floorPlan.make(roomPoints[0],roomChainStart,{height:roomHeight(),thickness:.18,gap:0}))throw Error('Unable to close wall chain.');clearRoomPoints();roomNotice='Room perimeter closed.'}catch(e){roomNotice=e.message}roomUI()};
+$('room-cancel').onclick=()=>{clearRoomPoints();roomNotice='Unfinished capture cancelled. Saved items retained.';roomUI()};
+$('room-undo').onclick=()=>{if(roomPoints.length&&(roomMode!=='walls'||!roomChainCount)){roomPoints.pop();roomFurniture=null;if(!roomPoints.length)roomWall=-1;roomNotice='Last point removed.'}else{$('ar-plan-undo').click();clearRoomPoints();roomNotice='Last room edit undone.'}roomUI()};
+$('room-show').onclick=()=>{if(roomPoints.length&&roomMode!=='walls'&&!confirm('Discard the unfinished capture?'))return;floorPlan.guides=false;floorPlan.notify();setRoomEditing(false)};
+$('room-tools').onclick=$('ar-capture-wall').onclick=()=>{if(!planner.placed)return;setRoomEditing(true)};
+$('ar-cancel-wall').onclick=()=>setRoomEditing(false);
+$('room-exit').onclick=()=>session?.end();
+$('overlay').addEventListener('beforexrselect',e=>{if(e.target.closest?.('.panel'))e.preventDefault()});
+function endSession(){immersion.mesh.visible=false;mudLayer.volume.visible=false;setRoomEditing(false);newRoomPending=false;roomFloorRelative=null;underwater=false;syncWater();planner.end();session=null;frameView=null;photoPending=false;ring.visible=false;root.visible=true;root.position.set(0,0,0);root.rotation.y=0;scene.background=new T.Color(0x0a141c);$('overlay').classList.remove('live','clean');$('clean').textContent='Hide controls';resize();refreshUI();if(activeRecord)$('records').scrollIntoView({behavior:'smooth'})}
 function renderFrame(t,frame){
  if(session&&frame){
   planner.update(frame,t);const c=planner.candidate;ring.visible=Boolean(c&&!planner.placed);if(c){ring.position.set(...c.point);ring.position.addScaledVector(new T.Vector3(...c.normal),.006);ring.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(...c.normal))}
-  root.visible=planner.placed&&planner.visible;if(root.visible)root.position.set(...planner.position);scanWall(frame,t);
+  root.visible=planner.placed&&planner.visible;if(root.visible)root.position.set(...planner.position);
   $('place').disabled=!c||planner.placed;$('reticle').hidden=planner.placed;
-  const ready=root.visible&&relativeHeight(level,anchor)!==null&&(mode!=='Current'||currentAvailable());
+  const ready=!roomEditing&&root.visible&&relativeHeight(level,anchor)!==null&&(mode!=='Current'||currentAvailable());
   $('save').disabled=!ready;
-  let pose;try{pose=frame.getViewerPose(planner.reference)}catch{}frameView=pose?.views?.[0]||null;updateWater(t,pose);
+  let pose;try{pose=frame.getViewerPose(planner.reference)}catch{}frameView=pose?.views?.[0]||null;scanRoom(frame,t,pose);bandGroup.visible=!roomEditing&&relativeHeight(level,anchor)!==null;if(roomEditing)flowVisual.streamRoot.visible=false;updateWater(t,pose);
   $('photo').disabled=!ready||!frameView?.camera;
-  $('ar-status').textContent=planner.placed?(planner.visible?(underwater?'Underwater view · illustrative flow':'Reference placed · water height approximate'):'Tracking lost · band hidden'):(c?'Green ring on surface. Place only at the exact reference.':'Scan the actual reference surface.');
+  $('ar-status').textContent=roomEditing?(planner.placed?(planner.visible?'Room capture · tracking active':'Room capture · tracking lost'):'Room capture · place floor reference'):planner.placed?(planner.visible?(underwater?'Underwater view · illustrative flow':'Reference placed · water height approximate'):'Tracking lost · band hidden'):(c?'Green ring on surface. Place only at the exact reference.':'Scan the actual reference surface.');
   if(mode==='Current'&&!currentAvailable()){mode='No current';level=null;refreshUI()}
   renderer.render(scene,camera);
   if(photoPending){photoPending=false;captureFrame(frameView,ready).catch(e=>{$('ar-status').textContent='Photo unavailable: capture a phone screenshot, then attach to record. '+e.message})}
@@ -114,11 +187,12 @@ function renderFrame(t,frame){
 }
 renderer.setAnimationLoop(renderFrame);
 if(navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{xrSupported=ok;refreshUI()}).catch(()=>{});
-$('ar').onclick=async()=>{if(!anchor||!$('confirm-reference').checked||!xrSupported)return;let s;
- try{s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local','hit-test','dom-overlay'],optionalFeatures:['anchors','camera-access'],domOverlay:{root:$('overlay')}});session=s;s.addEventListener('end',endSession,{once:true});root.visible=false;scene.background=null;renderer.setClearColor(0,0);camera.position.set(0,0,0);camera.quaternion.identity();$('overlay').classList.add('live');await renderer.xr.setSession(s);const ref=renderer.xr.getReferenceSpace();const viewer=await s.requestReferenceSpace('viewer');const source=await s.requestHitTestSource({space:viewer});if(session!==s){source.cancel();return}planner.selectSurface(kind==='post'?'wall':'ground');planner.begin(s,ref,source);
- }catch(e){if(s)try{await s.end()}catch{}endSession();$('ar-info').textContent='Interactive AR could not start: '+e.message+' Use native test to check Android compatibility.'}
-};
-$('place').onclick=()=>planner.place(performance.now());$('reset').onclick=()=>{cancelWall();planner.clear();root.visible=false};$('exit').onclick=()=>session?.end();$('clean').onclick=()=>{const c=$('overlay').classList.toggle('clean');$('clean').textContent=c?'Show controls':'Hide controls'};
+async function startAR(room=false){if(!anchor||!$('confirm-reference').checked||!xrSupported)return;let s;
+ try{s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local','hit-test','dom-overlay'],optionalFeatures:['anchors','camera-access'],domOverlay:{root:$('overlay')}});session=s;s.addEventListener('end',endSession,{once:true});root.visible=false;scene.background=null;renderer.setClearColor(0,0);camera.position.set(0,0,0);camera.quaternion.identity();$('overlay').classList.add('live');await renderer.xr.setSession(s);const ref=renderer.xr.getReferenceSpace();const viewer=await s.requestReferenceSpace('viewer');const source=await s.requestHitTestSource({space:viewer});if(session!==s){source.cancel();return}planner.selectSurface(kind==='post'?'wall':'ground');planner.begin(s,ref,source);roomFloorRelative=null;setRoomEditing(room);
+ }catch(e){if(s)try{await s.end()}catch{}endSession();$('ar-info').textContent=$('room-support').textContent='Interactive AR could not start: '+e.message}
+}
+$('ar').onclick=()=>startAR(false);$('room-ready').onchange=refreshUI;$('room-start').onclick=()=>{if(!xrSupported||!$('room-ready').checked)return;if(floorPlan.walls.length&&!confirm('Start a new room capture? The current map will be replaced when you place the floor reference.'))return;newRoomPending=true;$('bridge').value='anywhere';setBridge('anywhere');$('confirm-reference').checked=true;refreshUI();startAR(true)};
+$('place').onclick=()=>{if(planner.place(performance.now())&&isAnywhere())roomFloorRelative=0};$('reset').onclick=()=>{clearRoomPoints();roomFloorRelative=null;planner.clear();root.visible=false};$('exit').onclick=()=>session?.end();$('clean').onclick=()=>{const c=$('overlay').classList.toggle('clean');$('clean').textContent=c?'Show controls':'Hide controls'};
 function buildRecord(photo='not captured'){if(!root.visible||!planner.placed||!planner.visible)throw Error('Place the reference and wait for tracking');return {...makeRecord({bridge,anchor,level,mode,observation,anchorPosition:planner.position.slice(),radius,photo}),floorPlan:{walls:floorPlan.walls,alignment:floorPlan.align,wallGuides:floorPlan.guides,flowMethod:'illustrative potential flow with collision-tested tracers; not a hydraulic model'},visualWater:{transparencyPercent:transparency,illustrativeFlowSpeedMetresPerSecond:flowSpeed,turbulencePercent:turbulence,illustrativeWaveAmplitudeMetres:waveAmplitude(),localDirectionDegrees:flowDirection,referenceGridVisible:showGrid,underwaterView:underwater,debrisDensityPercent:debrisDensity,mudTransparencyPercent:mudTransparency,mudColour,fishRequested:fishCount,fishRendered:fishField.visibleCount??fishField.actual??0,fishBehaviour:"illustrative current, burst, fatigue, downstream drift and bidirectional entry",fishSpecies:'Golden perch / Australian bass (illustrative)'}}}
 function db(){if(recordDb)return recordDb;recordDb=new Promise((resolve,reject)=>{const r=indexedDB.open('mayhem-water-flow-occlusion-001',1);r.onupgradeneeded=()=>r.result.createObjectStore('records',{keyPath:'record.id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});return recordDb}
 async function persist(record,image=null){const entry={record,image};try{const d=await db();await new Promise((resolve,reject)=>{let t=d.transaction('records','readwrite');t.objectStore('records').put(entry);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}catch{record.storage='Session only; local storage unavailable'}records=records.filter(r=>r.record.id!==record.id);records.unshift(entry);activeRecord=record;activePhoto=image;renderRecords()}

@@ -1,4 +1,4 @@
-import {makeWall,MAX_WALLS,wallSegments} from './flow-walls.mjs';
+import {makeWall,MAX_WALLS,wallSegments,aperturesOf} from './flow-walls.mjs?v=room-capture-3';
 const NS='http://www.w3.org/2000/svg',clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),el=(id)=>document.getElementById(id);
 const point=(p,rot,dx,dz)=>{const a=rot*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return[p[0]*c-p[2]*s+dx,p[1],p[0]*s+p[2]*c+dz]};
 export function transformWalls(walls,alignment){return walls.map(w=>({...w,a:point(w.a,alignment.rotation,alignment.x,alignment.z),b:point(w.b,alignment.rotation,alignment.x,alignment.z)}))}
@@ -8,9 +8,12 @@ export class FloorPlan{
  save(){try{localStorage.setItem('mayhem-water-occlusion-plan-v1',JSON.stringify({walls:this.walls,align:this.align,guides:this.guides}))}catch{}}
  notify(){this.save();this.render();this.onChange()}
  snapshot(){this.history.push(JSON.stringify({walls:this.walls,align:this.align}));if(this.history.length>40)this.history.shift()}
- make(a,b,settings){if(this.walls.length>=MAX_WALLS){this.status('Wall limit reached (16).');return false}try{const w=makeWall(a,b,settings);this.snapshot();this.walls.push(w);this.selected=this.walls.length-1;this.notify();return true}catch(e){this.status(e.message);return false}}
+ make(a,b,settings){if(this.walls.length>=MAX_WALLS){this.status('Room item limit reached (40).');return false}try{const w=makeWall(a,b,settings);this.snapshot();this.walls.push(w);this.selected=this.walls.length-1;this.select(this.selected);this.notify();return true}catch(e){this.status(e.message);return false}}
+ addOpening(index,opening){let w=this.walls[index];if(!w||w.kind==='furniture'){this.status('Aim at a captured wall.');return false}if((w.openings||[]).length>=12){this.status('Opening limit reached for this wall.');return false}try{this.snapshot();this.walls[index]=makeWall(w.a,w.b,{...w,openings:[...(w.openings||[]),opening]});this.selected=index;this.select(index);this.notify();return true}catch(e){this.status(e.message);return false}}
+ addFurniture(f,height){return this.make(f.a,f.b,{...f,height,kind:'furniture',gap:0,openings:[]})}
+ resetRoom(){this.snapshot();this.walls=[];this.align={rotation:0,x:0,z:0};this.selected=-1;this.first=null;this.guides=true;this.notify()}
  settings(prefix=''){return{height:Number(el(prefix+'wall-height').value),thickness:Number(el(prefix+'wall-thickness').value),gap:Number(el(prefix+'door-width').value),doorHeight:Number(el(prefix+'door-height').value),doorAt:Number(el(prefix+'door-position').value)/100}}
- select(index){this.selected=index;if(index>=0){const w=this.walls[index];for(const pre of ['','ar-']){el(pre+'wall-height').value=w.height;el(pre+'wall-thickness').value=w.thickness;el(pre+'door-width').value=w.gap;el(pre+'door-height').value=w.doorHeight;el(pre+'door-position').value=Math.round(w.doorAt*100)}}this.render()}
+ select(index){this.selected=index;if(index>=0){const w=this.walls[index];for(const pre of ['','ar-']){el(pre+'wall-height').value=w.height;el(pre+'wall-thickness').value=w.thickness;el(pre+'door-width').value=w.gap;el(pre+'door-height').value=w.doorHeight;el(pre+'door-position').value=Math.round(w.doorAt*100);el(pre+'wall-thickness').max=w.kind==='furniture'?15:2}}this.render()}
  status(msg){el('plan-status').textContent=msg;el('ar-plan-status').textContent=msg}
  setRadius(r){if(this.manualZoom||r===this.radius)return;this.radius=r;this.render()}
  init(){
@@ -22,7 +25,7 @@ export class FloorPlan{
    el(pre+'plan-undo').onclick=()=>{if(!this.history.length)return;const d=JSON.parse(this.history.pop());this.walls=d.walls;this.align=d.align;this.selected=-1;this.first=null;this.notify()};
    el(pre+'plan-remove').onclick=()=>{if(this.selected<0)return;this.snapshot();this.walls.splice(this.selected,1);this.selected=-1;this.first=null;this.notify()};
    el(pre+'plan-clear').onclick=()=>{if(!this.walls.length)return;this.snapshot();this.walls=[];this.selected=-1;this.first=null;this.notify()};
-   el(pre+'plan-apply').onclick=()=>{if(this.selected<0){this.status('Select a wall first, or draw a new one.');return}const w=this.walls[this.selected];this.snapshot();this.walls[this.selected]=makeWall(w.a,w.b,this.settings(pre));this.notify()};
+   el(pre+'plan-apply').onclick=()=>{if(this.selected<0){this.status('Select a wall first, or draw a new one.');return}const w=this.walls[this.selected];this.snapshot();this.walls[this.selected]=makeWall(w.a,w.b,{...w,...this.settings(pre),thickness:w.kind==='furniture'?Number(el(pre+'wall-thickness').value):this.settings(pre).thickness});this.notify()};
    el(pre+'plan-wall').onchange=()=>this.select(Number(el(pre+'plan-wall').value));
    el(pre+'plan-guides').onchange=()=>{this.guides=el(pre+'plan-guides').checked;this.notify()};
    for(const a of ['rotation','x','z'])el(pre+'align-'+a).oninput=()=>{this.align[a]=Number(el(pre+'align-'+a).value);this.notify()};
@@ -40,10 +43,10 @@ export class FloorPlan{
   make('circle',{cx:0,cy:0,r:r*.98,fill:'none',stroke:'#72a0a6','stroke-width':.05});make('circle',{cx:0,cy:0,r:.12,fill:'#baf4d5'});
   this.walls.forEach((w,i)=>{const col=i===this.selected?'#ffcf68':'#d9eee6',segments=wallSegments(w).filter(s=>s.base<=Math.min(w.a[1],w.b[1])+.03);
    for(const s of segments){const dx=Math.cos(s.yaw)*s.width/2,dz=-Math.sin(s.yaw)*s.width/2;make('line',{x1:s.x-dx,y1:s.z-dz,x2:s.x+dx,y2:s.z+dz,stroke:col,'stroke-width':Math.max(.13,w.thickness),'stroke-linecap':'square'})}
-   if(w.gap){const len=Math.hypot(w.b[0]-w.a[0],w.b[2]-w.a[2]),c=clamp(w.doorAt*len,w.gap/2+.15,len-w.gap/2-.15)/len,dx=w.b[0]-w.a[0],dz=w.b[2]-w.a[2];make('line',{x1:w.a[0]+dx*(c-w.gap/(2*len)),y1:w.a[2]+dz*(c-w.gap/(2*len)),x2:w.a[0]+dx*(c+w.gap/(2*len)),y2:w.a[2]+dz*(c+w.gap/(2*len)),stroke:'#70e9ff','stroke-width':.065,'stroke-dasharray':'.16 .12'})}
-   const txt=make('text',{x:(w.a[0]+w.b[0])/2,y:(w.a[2]+w.b[2])/2-.14,fill:'#fff','font-size':Math.max(.36,r*.067),'text-anchor':'middle'});txt.textContent=(i+1)+': '+Math.hypot(w.b[0]-w.a[0],w.b[2]-w.a[2]).toFixed(2)+'m';});
+   for(const o of aperturesOf(w)){const len=Math.hypot(w.b[0]-w.a[0],w.b[2]-w.a[2]),dx=w.b[0]-w.a[0],dz=w.b[2]-w.a[2];make('line',{x1:w.a[0]+dx*o.start/len,y1:w.a[2]+dz*o.start/len,x2:w.a[0]+dx*o.end/len,y2:w.a[2]+dz*o.end/len,stroke:o.type==='window'?'#c5a9ff':'#70e9ff','stroke-width':.09,'stroke-dasharray':'.16 .12'})}
+   const txt=make('text',{x:(w.a[0]+w.b[0])/2,y:(w.a[2]+w.b[2])/2-.14,fill:'#fff','font-size':Math.max(.36,r*.067),'text-anchor':'middle'});txt.textContent=(w.kind==='furniture'?'Furniture ':'Wall ')+(i+1)+': '+Math.hypot(w.b[0]-w.a[0],w.b[2]-w.a[2]).toFixed(2)+'m';});
   if(this.first)make('circle',{cx:this.first[0],cy:this.first[2],r:.15,fill:'#ffcf68'});
   el('plan-draw').classList.toggle('selected',this.mode==='draw');el('plan-select').classList.toggle('selected',this.mode==='select');
-  for(const pre of ['','ar-']){const select=el(pre+'plan-wall');select.replaceChildren(new Option('No wall selected','-1'));this.walls.forEach((w,i)=>select.add(new Option('Wall '+(i+1)+(w.gap?' · doorway':''),String(i))));select.value=String(this.selected);el(pre+'plan-guides').checked=this.guides;for(const a of ['rotation','x','z']){el(pre+'align-'+a).value=this.align[a];el(pre+'align-'+a+'-value').textContent=this.align[a]+(a==='rotation'?'°':' m')}el(pre+'plan-count').textContent=this.walls.length+' walls';}
+  for(const pre of ['','ar-']){const select=el(pre+'plan-wall');select.replaceChildren(new Option('No wall selected','-1'));this.walls.forEach((w,i)=>select.add(new Option((w.kind==='furniture'?'Furniture ':'Wall ')+(i+1)+(aperturesOf(w).length?' · '+aperturesOf(w).length+' openings':''),String(i))));select.value=String(this.selected);el(pre+'plan-guides').checked=this.guides;for(const a of ['rotation','x','z']){el(pre+'align-'+a).value=this.align[a];el(pre+'align-'+a+'-value').textContent=this.align[a]+(a==='rotation'?'°':' m')}el(pre+'plan-count').textContent=this.walls.filter(w=>w.kind!=='furniture').length+' walls · '+this.walls.filter(w=>w.kind==='furniture').length+' furniture';}
  }
 }

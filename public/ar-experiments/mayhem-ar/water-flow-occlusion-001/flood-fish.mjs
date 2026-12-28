@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {FishCurrent} from './fish-current.mjs?v=current-2';
-import {wallSegments,blocked,sweeps} from './flow-walls.mjs';
+import {wallSegments,blocked,sweeps} from './flow-walls.mjs?v=room-capture-3';
 import {wallShape} from './fish-field/wall-math.js';
 import {FishField,loadFishTextures} from './fish-field/fish.js?v=flood-current-1';
 export const MAX_FLOOD_FISH=100;
