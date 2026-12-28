@@ -41,7 +41,7 @@ async function refreshGauge(){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
   let payload;try{try{const r=await fetch(FEED+'?v='+Date.now(),{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('Feed unavailable');payload=await r.json();if(payload.schema!=='mayhem-public-gauge-feed-v1')throw Error('Invalid feed')}catch{const r=await fetch('./gauge-snapshot.json',{cache:'no-store'});if(!r.ok)throw Error('No snapshot');payload=await r.json()}}finally{clearTimeout(timeout)}
   const rows=payload?.schema==='mayhem-public-gauge-feed-v1'?payload.rows:null;
-  if(token!==requestId)return;observation=selectOfficialObservation(rows,station);if(observation&&['Deck','No current','Current'].includes(mode)){mode='Current';level=observation.height}
+  if(token!==requestId)return;observation=selectOfficialObservation(rows,station);if(observation&&['No current','Current'].includes(mode)){mode='Current';level=observation.height}
  }catch{if(token===requestId)observation=null}
  finally{if(token===requestId){$('refresh').disabled=false;refreshUI()}}
 }
