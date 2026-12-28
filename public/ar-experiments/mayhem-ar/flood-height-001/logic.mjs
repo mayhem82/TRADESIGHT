@@ -14,12 +14,41 @@ export function nativeIntent(model='marker.glb',base=BASE){
  const p=new URLSearchParams({file:new URL(model,u).href,mode:'ar_only',resizable:'false',title:model==='marker.glb'?'MAYHEM dry-ground 1 m test marker':'MAYHEM illustrative flood-height scenario'});
  return 'intent://arvr.google.com/scene-viewer/1.0?'+p.toString()+'#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(new URL('native-unavailable.html',u).href)+';end;';
 }
+function officialRows(rows,station,now){
+ if(!Array.isArray(rows))return [];
+ return rows.filter(r=>r?.station_id===station&&r.source==='BOM official table'&&r.source_url===bomTable(station)&&typeof r.datetime==='string'&&/([+-]\d\d:\d\d|Z)$/.test(r.datetime)&&typeof r.height==='number'&&Number.isFinite(r.height)&&r.height>=-10&&r.height<=50&&Number.isFinite(Date.parse(r.datetime))&&Date.parse(r.datetime)<=now).sort((a,b)=>Date.parse(b.datetime)-Date.parse(a.datetime));
+}
+function observationFrom(r,station){return {station,height:r.height,time:r.datetime,source:r.source_url,issued:r.issued,origin:'BOM official table',raw_sha256:r.raw_sha256}}
+export function assessOfficialReport(payload,station,now=Date.now(),transport='live'){
+ const result=(reason,latest=null,observation=null)=>({reason,latest,observation,transport,source:bomTable(station)});
+ if(transport==='unreachable')return result('unreachable');
+ if(!payload||payload.schema!=='mayhem-public-gauge-feed-v1'||!Array.isArray(payload.rows))return result('missing');
+ const rows=officialRows(payload.rows,station,now),row=rows[0];
+ const error=typeof payload.errors?.[station]==='string'?payload.errors[station]:'';
+ if(/conflict|differing values/i.test(error)||row&&rows.some(r=>Date.parse(r.datetime)===Date.parse(row.datetime)&&r.height!==row.height))return result('conflicting');
+ const latest=row?observationFrom(row,station):null;
+ if(error)return result(/HTTP|timeout|timed out|unreachable|connection|urlopen/i.test(error)?'source-error':'invalid',latest);
+ if(!row)return result(payload.rows.some(r=>r?.station_id===station)?'invalid':'missing');
+ if(now-Date.parse(row.datetime)>MAX_AGE)return result('stale',latest);
+ return result('fresh',latest,latest);
+}
 export function selectOfficialObservation(rows,station,now=Date.now()){
- if(!Array.isArray(rows))return null;
- const valid=rows.filter(r=>r?.station_id===station&&r.source==='BOM official table'&&r.source_url===bomTable(station)&&typeof r.datetime==='string'&&/([+-]\d\d:\d\d|Z)$/.test(r.datetime)&&typeof r.height==='number'&&Number.isFinite(r.height)&&r.height>=-10&&r.height<=50&&Number.isFinite(Date.parse(r.datetime))&&Date.parse(r.datetime)<=now&&now-Date.parse(r.datetime)<=MAX_AGE).sort((a,b)=>Date.parse(b.datetime)-Date.parse(a.datetime));
- // Conflicting same-time published values are not silently resolved.
- if(!valid.length||valid.some(r=>Date.parse(r.datetime)===Date.parse(valid[0].datetime)&&r.height!==valid[0].height))return null;
- return {station, height:valid[0].height, time:valid[0].datetime,source:valid[0].source_url,issued:valid[0].issued,origin:'BOM official table',raw_sha256:valid[0].raw_sha256};
+ return assessOfficialReport({schema:'mayhem-public-gauge-feed-v1',rows},station,now).observation;
+}
+export function gaugeReportText(report){
+ const stamp=o=>Number(o.height).toFixed(2)+' m at '+new Date(o.time).toLocaleString('en-AU',{timeZone:'Australia/Sydney'})+' NSW';
+ const last=report.latest?' Last verified observation: '+stamp(report.latest)+' (not current).':'';
+ const fallback=report.transport==='snapshot'?' Live feed could not be reached; using saved snapshot.':'';
+ switch(report.reason){
+ case 'fresh':return 'Official-table observation: '+stamp(report.observation)+'. Current expires after 60 minutes.'+fallback;
+ case 'stale':return 'Current unavailable: observation is over 60 minutes old.'+last+fallback;
+ case 'conflicting':return 'Current unavailable: conflicting values for the same observation time.'+fallback;
+ case 'unreachable':return 'Current unavailable: the gauge feed and saved snapshot could not be reached.';
+ case 'source-error':return 'Current unavailable: the Bureau station request failed.'+last+fallback;
+ case 'invalid':return 'Current unavailable: station data could not be verified.'+last+fallback;
+ case 'missing':return 'Current unavailable: no observation for this station in the feed.'+fallback;
+ default:return 'Checking official gauge observations…';
+ }
 }
 export function checkedLevel(v){return typeof v==='number'&&Number.isFinite(v)&&v>=-10&&v<=50}
 export function anchorFor(bridge,kind,manual){if(bridge==='anywhere')return kind==='ground'?{kind:'ground',label:'Manually placed local ground reference',gauge:null,referenceMetres:0,source:'User-selected ground point',verifiedReference:false}:null;const b=GAUGES[bridge];if(!b)return null;

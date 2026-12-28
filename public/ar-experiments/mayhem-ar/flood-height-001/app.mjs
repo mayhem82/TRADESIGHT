@@ -3,9 +3,10 @@ import {MudLayer} from './mud-layer.mjs?v=mud-1';
 import {UnderwaterVolume,FloodDebris} from './underwater.mjs?v=immersion-2';
 import {FloodFish} from './flood-fish.mjs?v=current-2';
 import {GroundPlacement} from './ground-placement.mjs';
-import {BASE,GAUGES,DECK_SOURCE,BOM_SOURCE,FEED,MAX_AGE,nativeIntent,selectOfficialObservation,checkedLevel,anchorFor,relativeHeight,makeRecord} from './logic.mjs';
+import {BASE,GAUGES,DECK_SOURCE,BOM_SOURCE,FEED,MAX_AGE,nativeIntent,bomTable,assessOfficialReport,gaugeReportText,checkedLevel,anchorFor,relativeHeight,makeRecord} from './logic.mjs?v=gauge-status-1';
 const $=id=>document.getElementById(id);
 let bridge='bellbrook',kind='deck',mode='No current',level=null,radius=12,observation=null,anchor=null,session=null,requestId=0,photoPending=false,records=[],activeRecord=null,activePhoto=null,recordDb=null,frameView=null;
+let gaugePayload=null,gaugeTransport='checking';
 let transparency=60,flowSpeed=2,flowDirection=0,turbulence=75,waveClock=0,showGrid=false,underwater=false,flowClock=0,lastWaterTime=null,fishCount=24,fishStatus="Loading your Fish Field models…",eyeDepth=0,debrisDensity=65,mudTransparency=72,mudColour="#71603d";
 const fmt=v=>Number(v).toFixed(2),sign=v=>(v>=0?'+':'')+fmt(v),isAnywhere=()=>bridge==='anywhere',b=()=>GAUGES[bridge]||{name:'Anywhere · local ground',description:'Anywhere · local ground',station:null,deck:null,thresholds:{}};
 $('deck-source').href=DECK_SOURCE;$('bom-source').href=BOM_SOURCE;$('native-test').href=nativeIntent();
@@ -15,15 +16,17 @@ function chosenHeight(m){if(isAnywhere())return m==='Custom'?(level??1):null;if(
 function setMode(m){const h=chosenHeight(m);if(h===null)return;mode=m;level=h;refreshUI()}
 function setCustom(v){if(!checkedLevel(v)||(isAnywhere()&&(v< -10||v>20)))return;level=v;mode='Custom';refreshUI()}
 function referenceChanged(){kind=$('anchor').value;$('manual').hidden=kind!=='post';$('confirm-reference').checked=false;anchor=selectedAnchor();refreshUI()}
-function setBridge(v){++requestId;bridge=v;observation=null;kind=isAnywhere()?'ground':'deck';$('anchor').querySelector('option[value=ground]').hidden=!isAnywhere();$('anchor').querySelector('option[value=deck]').hidden=isAnywhere();$('anchor').querySelector('option[value=post]').hidden=isAnywhere();$('anchor').disabled=isAnywhere();$('anchor').value=kind;$('manual').hidden=true;$('confirm-reference').checked=false;anchor=selectedAnchor();mode=isAnywhere()?'Custom':'No current';level=isAnywhere()?1:null;$('refresh').disabled=false;refreshUI();if(!isAnywhere())refreshGauge()}
+function setBridge(v){++requestId;bridge=v;observation=null;gaugePayload=null;gaugeTransport='checking';kind=isAnywhere()?'ground':'deck';$('anchor').querySelector('option[value=ground]').hidden=!isAnywhere();$('anchor').querySelector('option[value=deck]').hidden=isAnywhere();$('anchor').querySelector('option[value=post]').hidden=isAnywhere();$('anchor').disabled=isAnywhere();$('anchor').value=kind;$('manual').hidden=true;$('confirm-reference').checked=false;anchor=selectedAnchor();mode=isAnywhere()?'Custom':'No current';level=isAnywhere()?1:null;$('refresh').disabled=false;refreshUI();if(!isAnywhere())refreshGauge()}
 function refreshUI(){
  const d=b();const free=isAnywhere();const avail=currentAvailable();$('map-link').hidden=free;$('refresh').hidden=free;$('confirm-label').textContent=free?'I can place the reference on a safe, dry ground point.':'I can identify the exact selected reference from a safe, dry position.';$('height-label').textContent=free?'Height above/below placed ground':'Local gauge height';$('ar-height-label').textContent=free?'Height relative to ground':'Gauge height';$('level').min=free?-10:0;$('ar-slider').min=free?-10:0;
  if(mode==='Current'&&!avail){observation=null;mode='No current';level=null}
  $('place-title').textContent=d.description;$('bridge-info').textContent=free?'No gauge needed. Your chosen ground point is zero metres.':'Station '+d.station+' · Published deck reference '+fmt(d.deck)+' m (local gauge).';
  $('map-link').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(d.name+', NSW');
  $('anchor-info').textContent=free?'Ground reference = 0 m. Positive heights are above ground; negative heights are below it.':anchor?anchor.label+' — '+fmt(anchor.gauge)+' m local gauge'+(anchor.verifiedReference?'':' (user-entered)'):'Enter the known local gauge reading and its source.';
- if(free)$('current').textContent='Anywhere: manually selected height, not an official flood reading.';else if(!avail&& !$('refresh').disabled)$('current').textContent='No verified fresh gauge report. Current band unavailable.';
- else if(avail)$('current').textContent='Latest official-table observation: '+fmt(observation.height)+' m at '+new Date(observation.time).toLocaleString('en-AU',{timeZone:'Australia/Sydney'})+' NSW. Up to 60 minutes old.';
+ const report=gaugeTransport==='checking'?{reason:'checking'}:assessOfficialReport(gaugePayload,d.station,Date.now(),gaugeTransport);
+ $('station-source').hidden=free;$('station-source').href=free?'#':bomTable(d.station);
+ $('current').textContent=free?'Anywhere: manually selected height, not an official flood reading.':$('refresh').disabled&&!avail?'Checking for a fresh official-table report…':gaugeReportText(report);
+ $('ar-current').hidden=free;$('ar-current').textContent=free?'':gaugeReportText(report);
  for(const btn of document.querySelectorAll('[data-mode]')){const m=btn.dataset.mode;btn.classList.toggle('selected',m===mode);btn.setAttribute('aria-pressed',m===mode);btn.hidden=free&&m!=='Custom';btn.disabled=chosenHeight(m)===null;btn.textContent=m==='Current'?'Current':m==='Deck'?'Deck '+fmt(d.deck):d.thresholds[m]!=null?m+' '+fmt(d.thresholds[m]):m;}
  $('gauge').textContent=level===null?'Unavailable':fmt(level)+' m';$('ar-gauge').textContent=$('gauge').textContent;if(level!==null){$('level').value=Math.max(free?-10:0,Math.min(20,level));$('ar-slider').value=$('level').value}
  $('radius-value').textContent=radius+' m';const dy=relativeHeight(level,anchor);$('relative').textContent=dy===null?'Choose a valid height and reference.':'Height relative to '+(free?'placed ground':'reference')+': '+sign(dy)+' m.';
@@ -39,10 +42,10 @@ async function refreshGauge(){
  if(isAnywhere())return;const token=++requestId,station=b().station;$('refresh').disabled=true;$('current').textContent='Checking for a fresh official-table report…';
  try{
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
-  let payload;try{try{const r=await fetch(FEED+'?v='+Date.now(),{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('Feed unavailable');payload=await r.json();if(payload.schema!=='mayhem-public-gauge-feed-v1')throw Error('Invalid feed')}catch{const r=await fetch('./gauge-snapshot.json',{cache:'no-store'});if(!r.ok)throw Error('No snapshot');payload=await r.json()}}finally{clearTimeout(timeout)}
-  const rows=payload?.schema==='mayhem-public-gauge-feed-v1'?payload.rows:null;
-  if(token!==requestId)return;observation=selectOfficialObservation(rows,station);if(observation&&['No current','Current'].includes(mode)){mode='Current';level=observation.height}
- }catch{if(token===requestId)observation=null}
+  let payload,transport='live';try{try{const r=await fetch(FEED+'?v='+Date.now(),{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('Feed unavailable');payload=await r.json();if(payload.schema!=='mayhem-public-gauge-feed-v1')throw Error('Invalid feed')}catch{transport='snapshot';const r=await fetch('./gauge-snapshot.json',{cache:'no-store'});if(!r.ok)throw Error('No snapshot');payload=await r.json();if(payload.schema!=='mayhem-public-gauge-feed-v1')throw Error('Invalid snapshot')}}finally{clearTimeout(timeout)}
+  if(token!==requestId)return;gaugePayload=payload;gaugeTransport=transport;
+  observation=assessOfficialReport(payload,station,Date.now(),transport).observation;if(observation&&['No current','Current'].includes(mode)){mode='Current';level=observation.height}
+ }catch{if(token===requestId){observation=null;gaugePayload=null;gaugeTransport='unreachable'}}
  finally{if(token===requestId){$('refresh').disabled=false;refreshUI()}}
 }
 $('bridge').onchange=()=>setBridge($('bridge').value);$('anchor').onchange=referenceChanged;for(const id of ['manual-name','manual-level','manual-source'])$(id).oninput=referenceChanged;$('confirm-reference').onchange=refreshUI;
