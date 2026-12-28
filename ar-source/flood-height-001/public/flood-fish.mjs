@@ -1,0 +1,42 @@
+import * as T from 'three';
+import {FishField,loadFishTextures} from './fish-field/fish.js';
+export const MAX_FLOOD_FISH=100;
+export function fishVolume(radius,waterHeight,free,wanted){
+ // The ground point is a local zero, not a surveyed river bottom. At a bridge the
+ // deck is not the bed. A shallow positive Anywhere scenario constrains the fish.
+ const depth=free&&waterHeight>=0?Math.min(3.2,waterHeight):3.2;
+ if(!Number.isFinite(waterHeight)||depth<.82||wanted<=0)return {count:0,depth:Math.max(0,depth),spread:1,heightSpread:0};
+ const count=Math.min(MAX_FLOOD_FISH,Math.round(wanted),Math.max(1,Math.floor(Math.PI*(radius*.69)**2/0.78)));
+ return {count,depth,spread:Math.max(.5,Math.min(20,radius*.68/(.45*Math.sqrt(count)))),heightSpread:Math.max(0,Math.min(2.5,depth-.78))};
+}
+export class FloodFish {
+ constructor(renderer,parent,onStatus){
+  this.renderer=renderer;this.parent=parent;this.onStatus=onStatus;this.field=null;this.ready=false;this.failed=false;this.params=null;this.key='';this.lastT=null;this.requested=24;
+  this.promise=loadFishTextures(renderer).then(()=>{this.ready=true;this.onStatus('Original Golden perch and Australian bass models loaded.');if(this.params)this.configure(...this.params)}).catch(()=>{this.failed=true;this.onStatus('Fish textures unavailable. Water controls still work.')});
+  // Actual world-space suspended sediment, not a screen-space stripe filter.
+  const vertices=new Float32Array(180*3),colors=new Float32Array(180*3);this.siltSeeds=[];
+  for(let i=0;i<180;i++){const rng=(k)=>((Math.imul(i+11,k)>>>0)%10007)/10007;this.siltSeeds.push([rng(153931),rng(578803),rng(883247)]);const c=.36+rng(18223)*.3;colors.set([c,c*.92,c*.70],i*3)}
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(vertices,3).setUsage(T.DynamicDrawUsage));geometry.setAttribute('color',new T.BufferAttribute(colors,3));this.silt=new T.Points(geometry,new T.PointsMaterial({size:.032,vertexColors:true,transparent:true,opacity:.28,depthWrite:false,sizeAttenuation:true}));this.silt.frustumCulled=false;this.silt.visible=false;parent.add(this.silt);
+ }
+ configure(radius,dy,free,count){
+  this.params=[radius,dy,free,count];const v=fishVolume(radius,dy,free,count);this.volume=v;
+  const key=[v.count,v.spread,v.heightSpread].join(':');if(this.ready&&v.count>0){
+   if(!this.field){this.field=new FishField({count:v.count,seed:20261218,size:1,spread:v.spread,species:'mixed',heightSpread:v.heightSpread});this.field.shadows.visible=false;this.parent.add(this.field.root);this.key=key}
+   else if(this.key!==key){this.field.heightSpread=v.heightSpread;this.field.configure({count:v.count,size:1,spread:v.spread,shape:'circle'});this.field.shadows.visible=false;this.key=key}
+   // Keep the complete animated body envelope below the surface, never let a fin cross it.
+   const fit=Math.min(1,(radius-.25)/Math.max(.25,this.field.sim.radius+.25));
+   this.field.root.scale.setScalar(fit);this.field.root.position.y=-(this.field.bounds.height*fit+.12);
+   this.field.root.visible=true;
+  }else if(this.field)this.field.root.visible=false;
+  this.actual=this.ready&&!this.failed&&v.count>0?v.count:0;
+  this.silt.visible=Number.isFinite(dy)&&v.depth>.15;
+ }
+ update(t,flowClock,speed,direction,transparency){
+  const dt=this.lastT===null?0:Math.min(.06,Math.max(0,(t-this.lastT)/1000));this.lastT=t;
+  if(this.field?.root.visible&&this.parent.visible)this.field.update(dt,1+Math.min(.5,speed*.04),true);
+  if(!this.silt.visible||!this.params)return;
+  const [radius]=this.params;const d=this.volume.depth,a=direction*Math.PI/180,c=Math.cos(a),s=Math.sin(a),positions=this.silt.geometry.getAttribute('position');
+  for(let i=0;i<this.siltSeeds.length;i++){const [u,v,w]=this.siltSeeds[i],z=(v*2-1)*radius*.93,half=Math.sqrt(Math.max(0,radius*radius-z*z))*.96,len=2*half,local=((u*len+flowClock)%len+len)%len-half;positions.setXYZ(i,local*c-z*s,-.10-w*Math.max(0,d-.15),local*s+z*c)}
+  positions.needsUpdate=true;this.silt.material.opacity=(1-transparency/100)*.48;
+ }
+}
