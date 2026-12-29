@@ -6,7 +6,7 @@ function el(id){if(!elements.has(id))elements.set(id,{value:'',checked:false,que
 let now=Date.now(), latest=0.65, obsTime=now-1000, feedCase='normal';
 const clock=class extends Date{static now(){return now}};
 const c=vm.createContext({...logic,Date:clock,document:{getElementById:el,querySelectorAll:()=>buttons},AbortController,setTimeout,clearTimeout,fetch:async()=>{if(feedCase==='unreachable')throw Error('offline');const row={station_id:'059122',height:latest,datetime:new Date(obsTime).toISOString(),source:'BOM official table',source_url:logic.bomTable('059122')};return {ok:true,json:async()=>({schema:'mayhem-public-gauge-feed-v1',rows:feedCase==='missing'?[]:feedCase==='conflict'?[row,{...row,height:latest+.1}]:[row],errors:feedCase==='source-error'?{'059122':'HTTP Error 504'}:feedCase==='collector-conflict'?{'059122':'Latest timestamp has differing values'}:{}})}},selectOfficialObservation:(rows,station)=>logic.selectOfficialObservation(rows,station,now),xrSupported:false,updateBands(){}});
-vm.runInContext(snippet+'\nglobalThis.test={refreshGauge,setMode,refreshUI,getState:()=>({mode,level,observation})};',c);
+vm.runInContext(snippet+'\nglobalThis.test={refreshGauge,setMode,refreshUI,getState:()=>({mode,level,observation,radius})};',c);
 const t=c.test;
 await t.refreshGauge(); assert.equal(t.getState().mode,'Current');assert.equal(t.getState().level,.65);
 t.setMode('Deck');assert.equal(t.getState().level,2.8);latest=.81;await t.refreshGauge();
@@ -26,3 +26,13 @@ feedCase='missing';await t.refreshGauge();assert.match(el('current').textContent
 feedCase='unreachable';await t.refreshGauge();assert.match(el('current').textContent,/could not be reached/);assert.equal(t.getState().level,2.8);
 feedCase='normal';await t.refreshGauge();assert.equal(t.getState().mode,'Deck');assert.equal(buttons[0].disabled,false);assert.equal(el('station-source').href,logic.bomTable('059122'));
 console.log('PASS: actual captured observation expiry, source errors, conflict, missing feed, offline, source link, AR message and manual-mode preservation.');
+
+
+// Drive actual preview and overlay handlers; the selected height is retained.
+el('radius').value='200';el('radius').oninput();assert.equal(t.getState().radius,200);assert.equal(el('ar-radius').value,'200');assert.equal(el('ar-radius-value').textContent,'200 m');assert.equal(t.getState().level,2.8);
+el('ar-radius').value='75';el('ar-radius').oninput();assert.equal(t.getState().radius,75);assert.equal(el('radius').value,'75');assert.equal(el('radius-value').textContent,'75 m');assert.equal(t.getState().level,2.8);
+el('ar-radius').value='250';el('ar-radius').oninput();assert.equal(t.getState().radius,200);
+el('ar-radius').value='0';el('ar-radius').oninput();assert.equal(t.getState().radius,3);
+const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');assert.match(html,/id="radius"[^>]*max="200"/);assert.match(html,/id="ar-radius"[^>]*max="200"/);assert.ok(html.indexOf('id="ar-radius"')>html.indexOf('id="overlay"'));
+assert.match(source,/PerspectiveCamera\(55,1,\.01,VIEW_DISTANCE\)/);assert.match(source,/VIEW_DISTANCE=650/);
+console.log('PASS: preview and live AR area controls synchronize 3–200m, preserve selected level, and extend render distance.');

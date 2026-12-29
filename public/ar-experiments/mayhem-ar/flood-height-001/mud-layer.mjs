@@ -24,7 +24,7 @@ export class MudLayer {
  bool waterInterval(vec3 eye,vec3 ray,out float enter,out float leave){
   vec2 d=eye.xz-centre.xz,v=ray.xz;
   float a=dot(v,v),b=dot(d,v),c=dot(d,d)-radius*radius;
-  enter=0.;leave=120.;
+  enter=0.;leave=650.;
   if(a>0.000001){float disc=b*b-a*c;if(disc<=0.)return false;
    float h=sqrt(disc);enter=max(enter,(-b-h)/a);leave=min(leave,(-b+h)/a);
   }else if(c>=0.)return false;
@@ -67,4 +67,5 @@ export class MudLayer {
   this.volume.visible=!!active&&this.amount.value>0&&Number.isFinite(surfaceY)&&Number.isFinite(bottomY)&&surfaceY>bottomY;const u=this.uniforms;u.centre.value.copy(centre);u.surfaceY.value=surfaceY;u.bottomY.value=bottomY;u.radius.value=radius;const a=direction*Math.PI/180;u.flow.value.set(Math.cos(a),Math.sin(a));u.clock.value=clock;u.waveTime.value=waveTime;u.roughness.value=turbulence/100;
  }
 }
+
 

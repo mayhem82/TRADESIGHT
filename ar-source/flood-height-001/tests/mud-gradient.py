@@ -75,3 +75,11 @@ for name in ['above','away','shallow','deep','below_up','near_surface_up','outsi
 assert above[3]>20 and away[3]==0 and deep[3]>shallow[3]+20
 assert below_up[3]>near_surface_up[3]+10 and outside_miss[3]==0 and outside_in[3]>20 and off[3]==0
 print('PASS: actual GPU shader compiles, mud increases with depth/path, works above/below and outside, and disables independently.')
+
+
+u1('radius',200)
+# Enter the field after >120m travel. The former cutoff incorrectly discarded this ray.
+far_entry=pixel((380,3,0),(-1,0,0))
+print('200m field, far entry',far_entry)
+assert far_entry[3]>100
+print('PASS: depth-gradient volume remains visible across extended field.')

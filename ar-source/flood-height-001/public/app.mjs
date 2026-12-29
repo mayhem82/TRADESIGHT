@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {MudLayer} from './mud-layer.mjs?v=mud-gradient-2';
+import {MudLayer} from './mud-layer.mjs?v=radius-200-1';
 import {UnderwaterVolume,FloodDebris} from './underwater.mjs?v=immersion-2';
 import {FloodFish} from './flood-fish.mjs?v=current-2';
 import {GroundPlacement} from './ground-placement.mjs';
@@ -8,6 +8,7 @@ const $=id=>document.getElementById(id);
 let bridge='bellbrook',kind='deck',mode='No current',level=null,radius=12,observation=null,anchor=null,session=null,requestId=0,photoPending=false,records=[],activeRecord=null,activePhoto=null,recordDb=null,frameView=null;
 let gaugePayload=null,gaugeTransport='checking';
 let transparency=60,flowSpeed=2,flowDirection=0,turbulence=75,waveClock=0,showGrid=false,underwater=false,flowClock=0,lastWaterTime=null,fishCount=24,fishStatus="Loading your Fish Field models…",eyeDepth=0,debrisDensity=65,mudTransparency=72,mudColour="#71603d";
+const MIN_RADIUS=3,MAX_RADIUS=200,VIEW_DISTANCE=650;
 const fmt=v=>Number(v).toFixed(2),sign=v=>(v>=0?'+':'')+fmt(v),isAnywhere=()=>bridge==='anywhere',b=()=>GAUGES[bridge]||{name:'Anywhere · local ground',description:'Anywhere · local ground',station:null,deck:null,thresholds:{}};
 $('deck-source').href=DECK_SOURCE;$('bom-source').href=BOM_SOURCE;$('native-test').href=nativeIntent();
 function currentAvailable(){return !isAnywhere()&&observation&&observation.station===b().station&&Date.parse(observation.time)<=Date.now()&&Date.now()-Date.parse(observation.time)<=MAX_AGE}
@@ -15,6 +16,7 @@ function selectedAnchor(){return anchorFor(bridge,kind,{gauge:$('manual-level').
 function chosenHeight(m){if(isAnywhere())return m==='Custom'?(level??1):null;if(m==='Current')return currentAvailable()?observation.height:null;if(m==='Deck')return b().deck;return b().thresholds[m]??(m==='Custom'?(level??b().deck):null)}
 function setMode(m){const h=chosenHeight(m);if(h===null)return;mode=m;level=h;refreshUI()}
 function setCustom(v){if(!checkedLevel(v)||(isAnywhere()&&(v< -10||v>20)))return;level=v;mode='Custom';refreshUI()}
+function setRadius(value){if(!Number.isFinite(value))return;radius=Math.min(MAX_RADIUS,Math.max(MIN_RADIUS,Math.round(value)));refreshUI()}
 function referenceChanged(){kind=$('anchor').value;$('manual').hidden=kind!=='post';$('confirm-reference').checked=false;anchor=selectedAnchor();refreshUI()}
 function setBridge(v){++requestId;bridge=v;observation=null;gaugePayload=null;gaugeTransport='checking';kind=isAnywhere()?'ground':'deck';$('anchor').querySelector('option[value=ground]').hidden=!isAnywhere();$('anchor').querySelector('option[value=deck]').hidden=isAnywhere();$('anchor').querySelector('option[value=post]').hidden=isAnywhere();$('anchor').disabled=isAnywhere();$('anchor').value=kind;$('manual').hidden=true;$('confirm-reference').checked=false;anchor=selectedAnchor();mode=isAnywhere()?'Custom':'No current';level=isAnywhere()?1:null;$('refresh').disabled=false;refreshUI();if(!isAnywhere())refreshGauge()}
 function refreshUI(){
@@ -29,7 +31,7 @@ function refreshUI(){
  $('ar-current').hidden=free;$('ar-current').textContent=free?'':gaugeReportText(report);
  for(const btn of document.querySelectorAll('[data-mode]')){const m=btn.dataset.mode;btn.classList.toggle('selected',m===mode);btn.setAttribute('aria-pressed',m===mode);btn.hidden=free&&m!=='Custom';btn.disabled=chosenHeight(m)===null;btn.textContent=m==='Current'?'Current':m==='Deck'?'Deck '+fmt(d.deck):d.thresholds[m]!=null?m+' '+fmt(d.thresholds[m]):m;}
  $('gauge').textContent=level===null?'Unavailable':fmt(level)+' m';$('ar-gauge').textContent=$('gauge').textContent;if(level!==null){$('level').value=Math.max(free?-10:0,Math.min(20,level));$('ar-slider').value=$('level').value}
- $('radius-value').textContent=radius+' m';const dy=relativeHeight(level,anchor);$('relative').textContent=dy===null?'Choose a valid height and reference.':'Height relative to '+(free?'placed ground':'reference')+': '+sign(dy)+' m.';
+ for(const prefix of ['','ar-']){$(prefix+'radius').value=String(radius);$(prefix+'radius-value').textContent=radius+' m'}const dy=relativeHeight(level,anchor);$('relative').textContent=dy===null?'Choose a valid height and reference.':'Height relative to '+(free?'placed ground':'reference')+': '+sign(dy)+' m.';
  $('ar-bridge').textContent=d.name;$('ar-level').textContent=dy===null?'No current band':free?'Local ground scenario · '+sign(dy)+' m relative to ground':mode+' · '+fmt(level)+' m gauge · '+sign(dy)+' m relative to anchor';
  $('ar').disabled=!xrSupported||!anchor||!$('confirm-reference').checked||dy===null;
  const preset=bridge==='bellbrook'&&kind==='deck'&&['Minor','Moderate','Major'].includes(mode);
@@ -50,9 +52,9 @@ async function refreshGauge(){
 }
 $('bridge').onchange=()=>setBridge($('bridge').value);$('anchor').onchange=referenceChanged;for(const id of ['manual-name','manual-level','manual-source'])$(id).oninput=referenceChanged;$('confirm-reference').onchange=refreshUI;
 for(const el of document.querySelectorAll('[data-mode]'))el.onclick=()=>setMode(el.dataset.mode);
-$('level').oninput=()=>setCustom(Number($('level').value));$('ar-slider').oninput=()=>setCustom(Number($('ar-slider').value));$('radius').oninput=()=>{radius=Number($('radius').value);refreshUI()};$('refresh').onclick=refreshGauge;
+$('level').oninput=()=>setCustom(Number($('level').value));$('ar-slider').oninput=()=>setCustom(Number($('ar-slider').value));for(const prefix of ['','ar-'])$(prefix+'radius').oninput=()=>setRadius(Number($(prefix+'radius').value));$('refresh').onclick=refreshGauge;
 let xrSupported=false;
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.01,120),renderer=new T.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');$('view').append(renderer.domElement);scene.background=new T.Color(0x0a141c);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.01,VIEW_DISTANCE),renderer=new T.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');$('view').append(renderer.domElement);scene.background=new T.Color(0x0a141c);
 const root=new T.Group();scene.add(root);
 const light=new T.HemisphereLight(0xffffff,0x323530,2);scene.add(light);
 const origin=new T.Mesh(new T.CylinderGeometry(.13,.13,.035,24),new T.MeshBasicMaterial({color:0x9cf7c8}));root.add(origin);
@@ -79,7 +81,7 @@ function updateWater(t,pose){if(lastWaterTime!==null){const delta=Math.min(.1,Ma
 
 let bandGeometry=null;
 function bandColor(){return mode==='Minor'?0x65e59a:mode==='Moderate'?0xffce72:mode==='Major'?0xff776d:mode==='Current'?0x45cef7:mode==='Deck'?0xe4ecd1:0xc6aaff}
-function bandSegments(rad){let pts=[];const step=rad>=18?3:rad>=8?2:1;for(let x=-rad;x<=rad;x+=step){let z=Math.sqrt(Math.max(0,rad*rad-x*x));pts.push([x,0,-z],[x,0,z],[ -z,0,x],[z,0,x]);}for(let i=0;i<96;i++){const t=i*Math.PI*2/96,u=(i+1)*Math.PI*2/96;pts.push([Math.cos(t)*rad,0,Math.sin(t)*rad],[Math.cos(u)*rad,0,Math.sin(u)*rad])}return pts}
+function bandSegments(rad){let pts=[];const step=rad>=100?10:rad>=50?5:rad>=18?3:rad>=8?2:1;for(let x=-rad;x<=rad;x+=step){let z=Math.sqrt(Math.max(0,rad*rad-x*x));pts.push([x,0,-z],[x,0,z],[ -z,0,x],[z,0,x]);}for(let i=0;i<96;i++){const t=i*Math.PI*2/96,u=(i+1)*Math.PI*2/96;pts.push([Math.cos(t)*rad,0,Math.sin(t)*rad],[Math.cos(u)*rad,0,Math.sin(u)*rad])}return pts}
 function updateBands(){const dy=relativeHeight(level,anchor);bandGroup.visible=dy!==null;
  if(bandGeometry) {bandGeometry.geometry.dispose();bandGeometry.material.dispose();bandGroup.remove(bandGeometry);bandGeometry=null}
  if(dy===null){fishField.configure(radius,dy,isAnywhere(),0);return}const geom=new T.BufferGeometry().setFromPoints(bandSegments(radius).map(p=>new T.Vector3(...p)));bandGeometry=new T.LineSegments(geom,new T.LineBasicMaterial({color:bandColor(),transparent:true,opacity:.77}));bandGroup.add(bandGeometry);bandGroup.position.y=dy;syncWater();
@@ -140,4 +142,5 @@ async function captureFrame(view,ready){if(!ready||!view?.camera)throw Error('No
  for(let i=0;i<pts.length;i+=2){let a=clip(pts[i]),b=clip(pts[i+1]);if(a.w<=.02&&b.w<=.02)continue;if(a.w<=.02||b.w<=.02){if(a.w<=.02)a.lerp(b,(.02-a.w)/(b.w-a.w));else b.lerp(a,(.02-b.w)/(a.w-b.w))}ctx.beginPath();ctx.moveTo((a.x/a.w*.5+.5)*canvas.width,(.5-a.y/a.w*.5)*canvas.height);ctx.lineTo((b.x/b.w*.5+.5)*canvas.width,(.5-b.y/b.w*.5)*canvas.height);ctx.stroke()}
  labelCanvas(canvas,rec);await persist(rec,await png(canvas));$('ar-status').textContent='Photo and record saved on this device.'}
 anchor=selectedAnchor();resize();refreshUI();syncWater();refreshGauge();loadRecords();setInterval(()=>{if(observation&&!currentAvailable()){observation=null;refreshUI()}},10000);setInterval(()=>{if(!$('refresh').disabled)refreshGauge()},120000);
+
 
