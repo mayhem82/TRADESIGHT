@@ -1,14 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Time Smear AR</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#10242b;color:#eaf7f1;font:17px/1.5 system-ui,sans-serif}main{max-width:620px;margin:auto;padding:18px}a{color:#baf4d5}button{font:inherit;padding:11px 14px;border-radius:9px;border:1px solid #6d8b7f;background:#fff;color:#16352f}#overlay{position:fixed;inset:0;display:none;flex-direction:column;justify-content:space-between;padding:14px;pointer-events:none}#overlay>*{pointer-events:auto}#hint{background:#10242bdd;border-radius:10px;padding:12px}#bar{display:flex;gap:6px;flex-wrap:wrap}#bar button{font-size:14px;padding:9px 10px}#bar:not(.open) button:not(#record):not(#options):not(#exit){display:none}canvas{display:none}</style></head><body>
-<main><a href="../projects/">AR Suite</a><h1>Time Smear</h1><p>Your movement becomes a shape hanging in the room. Time runs away from you: the newest slice is farthest.</p>
+<main><a href="../projects/">AR Suite</a><h1>Time Smear</h1><p><b>Version 2.1 · Shapes</b></p><p>Your movement becomes a shape hanging in the room. Time runs away from you: the newest slice is farthest.</p>
 <ol><li>Rest your elbows or prop the phone, pointing at a plain area.</li><li>Tap <b>Record</b> and keep your hand out of view for 3 seconds.</li><li>When it says <b>Move now</b>, wave slowly, about half a metre from the phone, without moving the phone.</li><li>When it finishes, step to the side and look.</li></ol>
-<p><b>Options:</b> shape (away, sideways, rising, ring around you, spiral), colour, spacing, 4, 10 or 20 second recordings, replay, and a live trail that follows you as you move.</p><button id="start" disabled>Checking AR…</button><p id="status" role="status"></p><p><small>Pictures stay in this page on your phone and are gone when you close it. Nothing is uploaded.</small></p></main>
+<p><b>Options:</b> shape (away, sideways, rising, ring, spiral, wave, zigzag, expanding spiral or fan), colour, spacing, 4, 10 or 20 second recordings, replay, and a live trail that follows you as you move.</p><button id="start" disabled>Checking AR…</button><p id="status" role="status"></p><p><small>Pictures stay in this page on your phone and are gone when you close it. Nothing is uploaded.</small></p></main>
 <div id="overlay"><div id="hint"></div><div id="bar"><button id="record">Record</button><button id="options">Options</button><button id="mode">Show: movement</button><button id="shape">Shape: away</button><button id="colour">Colour: time</button><button id="space-btn">Spacing: medium</button><button id="length">Length: 4 s</button><button id="play">Replay: off</button><button id="live">Live trail: off</button><button id="sense">Sensitivity: medium</button><button id="clear">Clear</button><button id="exit">Exit</button></div></div>
 <canvas></canvas>
 <script>
 (()=>{
 const $=id=>document.getElementById(id),start=$('start'),status=$('status'),overlay=$('overlay'),hint=$('hint');
-const SHAPES=['away','sideways','rising','ring','spiral'],COLOURS=['time','natural','rainbow','ghost'],SPACES=[['tight',.018],['medium',.035],['wide',.07]],LENGTHS=[4,10,20],PLAYS=['off','grow','flipbook'];
+const SHAPES=['away','sideways','rising','ring','spiral','wave','zigzag','expanding spiral','fan'],COLOURS=['time','natural','rainbow','ghost'],SPACES=[['tight',.018],['medium',.035],['wide',.07]],LENGTHS=[4,10,20],PLAYS=['off','grow','flipbook'];
 let shape=0,colour=0,spacing=1,length=0,play=0,live=false;
 const COUNT=40,NEAR=.45,WIDTH=360,LEVELS=[['low',.3],['medium',.18],['high',.1]];
 let gl,session,binding,space,copy,show,quad,slices=[],background=null,state='idle',since=0,last=0,whole=false,level=1;
@@ -46,6 +46,10 @@ function place(i){
  if(name==='away')dist=NEAR+i*step;
  else if(name==='sideways')m[12]=(i-(slices.length-1)/2)*step*2;
  else if(name==='rising')m[13]=i*step*1.3;
+ else if(name==='wave'){m[12]=i*step*.65;m[13]=Math.sin(i*.35)*step*6;}
+ else if(name==='zigzag'){m[12]=i*step*.65;m[13]=((i%12)/6-1)*step*5;}
+ else if(name==='expanding spiral'){const a=i*.32,r=i*step*.45;m[12]=Math.cos(a)*r;m[13]=Math.sin(a)*r;}
+ else if(name==='fan'){const a=(i-(slices.length-1)/2)*.045,c=Math.cos(a),n=Math.sin(a);m[0]=c;m[1]=n;m[4]=-n;m[5]=c;}
  else{const around=name==='ring',a=i*(around?2*Math.PI/COUNT:step*5),c=Math.cos(a),n=Math.sin(a),pivot=around?0:-dist;
   if(around)dist=NEAR+step*10;
   m[0]=c;m[2]=-n;m[8]=n;m[10]=c;m[12]=-n*pivot;m[14]=pivot-c*pivot;if(!around)m[13]=i*step*.4;}
