@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mirror camera</title>
+<style>body{margin:0;background:#0b1420;color:#fff;font:16px/1.5 system-ui;padding:14px;max-width:700px}input,button,a{font:inherit}input{padding:10px;width:11em;text-transform:uppercase}button{padding:10px;margin:4px 4px 4px 0;border-radius:8px;background:#73532e;color:#fff;border:1px solid #cfb178}video{width:100%;background:#000;border-radius:8px}a{color:#cfb178}</style></head><body>
+<h2>Mirror camera phone</h2><p>Stand this phone sideways where the mirror goes, lens facing the viewer. Keep this page open and the screen on.</p>
+<p><input id="code" placeholder="Code" maxlength="8" autocomplete="off" aria-label="Code from viewing phone"> <button id="start">Start camera</button></p>
+<p><button id="lens" disabled>Change lens</button><button id="stop" disabled>Stop</button></p><p id="status" role="status">Enter the code shown on the viewing phone.</p><video id="preview" autoplay muted playsinline></video>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="invisible-beholder-mirror-camera.js"></script></body></html>
