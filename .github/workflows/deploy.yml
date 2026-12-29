@@ -28,8 +28,6 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
-      - name: Stamp AR Suite build identifiers
-        run: node tools/stamp-ar-build.mjs
       - name: Verify built app output
         run: |
           test -f dist/index.html
@@ -93,6 +91,8 @@ jobs:
         run: |
           test -s dist/gallery.html
           grep -q 'Independent Model Gallery' dist/gallery.html
+      - name: Stamp AR Suite build identifiers
+        run: node tools/stamp-ar-build.mjs
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

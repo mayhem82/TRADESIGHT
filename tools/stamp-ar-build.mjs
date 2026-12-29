@@ -8,7 +8,7 @@ async function walk(dir){
  for(const entry of await readdir(dir,{withFileTypes:true})){
   const path=join(dir,entry.name);
   if(entry.isDirectory()){await walk(path);continue}
-  if(!entry.isFile()||!entry.name.endsWith('.html'))continue;
+  if(!entry.isFile()||!entry.name.endsWith('.html')||entry.name.startsWith('baseline-')||path.includes('/stone-room/'))continue;
   let html=await readFile(path,'utf8');
   if(!/<body(?:\s[^>]*)?>/i.test(html))continue;
   const build=sha.slice(0,10);
