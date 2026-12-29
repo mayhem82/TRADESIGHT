@@ -26,7 +26,7 @@ function button(label,fn,id){const b=document.createElement('button');b.textCont
 button('Open gate',()=>setGate(true));button('Close gate',()=>setGate(false));button('Cycle gate',()=>setRunning(!running),'cycle-gate');
 button('Roof on/off',()=>{roofVisible=!roofVisible;visibility();});button('Gate & fence on/off',()=>{contextVisible=!contextVisible;visibility();});button('Retaining on/off',()=>{retainingVisible=!retainingVisible;visibility();});button('Isometric',()=>fit());button('Plan',()=>fit([0,1,0]));
 for(const b of document.querySelectorAll('[data-example]'))b.onclick=()=>select(b.dataset.example);
-Promise.all(['A','B'].map(async code=>{const asset=await loader.loadAsync('./carport-'+code.toLowerCase()+'.glb');models[code]=asset.scene;mixers[code]=new THREE.AnimationMixer(asset.scene);mixers[code].clipAction(asset.animations[0]).play();mixers[code].setTime(0);})).then(()=>{
+Promise.all(['A','B'].map(async code=>{const asset=await loader.loadAsync('./carport-'+code.toLowerCase()+'.glb?v=2');models[code]=asset.scene;mixers[code]=new THREE.AnimationMixer(asset.scene);mixers[code].clipAction(asset.animations[0]).play();mixers[code].setTime(0);})).then(()=>{
  ready=true;status.textContent='Ready. Place the marker on the lane-level corner reference.';select(selected);
  ar=setupAR({THREE,renderer,scene,camera,controls,machine,contents,floor,setRunning,isRunning:()=>running});
  const overlay=document.querySelector('#ar-overlay > div:last-child');
