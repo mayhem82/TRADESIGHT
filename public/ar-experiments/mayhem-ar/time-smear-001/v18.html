@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Time Smear</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#10242b;color:#eaf7f1;font:17px/1.5 system-ui,sans-serif}main{max-width:620px;margin:auto;padding:18px}a{color:#baf4d5}button{font:inherit;padding:11px 14px;border-radius:9px;border:1px solid #6d8b7f;background:#fff;color:#16352f}#stage{position:fixed;inset:0;display:none;background:#000}video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}canvas{touch-action:none}#top{position:absolute;left:12px;right:12px;top:12px;background:#10242bdd;border-radius:10px;padding:12px}#bar{position:absolute;left:12px;right:12px;bottom:18px;display:flex;gap:6px;flex-wrap:wrap}#bar button{font-size:14px;padding:9px 10px}#bar:not(.open) button:not(#record):not(#options):not(#exit){display:none}</style></head><body>
+<main><a href="../projects/">AR Suite</a><h1>Time Smear</h1><p>Hold still and wave. Your movement is left hanging over the camera view as a 3D shape.</p>
+<ol><li>Prop the phone, or brace your elbows.</li><li>Tap <b>Record</b> and stay out of view for 3 seconds.</li><li>At <b>Move now</b>, wave without moving the phone.</li><li>Drag the screen to turn the shape.</li></ol>
+<button id="start">Start camera</button><p id="status" role="status"></p><p><small>Pictures stay in this page on your phone. Nothing is uploaded.</small></p></main>
+<div id="stage"><video playsinline muted></video><canvas></canvas><div id="top"><span id="hint"></span></div><div id="bar"><button id="record">Record</button><button id="options">Options</button><button id="shape">Shape: away</button><button id="colour">Colour: time</button><button id="space-btn">Spacing: medium</button><button id="length">Length: 4 s</button><button id="play">Replay: off</button><button id="mode">Show: movement</button><button id="sense">Sensitivity: medium</button><button id="flip">Flip camera</button><button id="clear">Clear</button><button id="exit">Exit</button></div></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),stage=$('stage'),video=document.querySelector('video'),canvas=document.querySelector('canvas'),hint=$('hint');
+const SHAPES=['away','sideways','rising','ring','spiral'],COLOURS=['time','natural','rainbow','ghost'],SPACES=[['tight',.018],['medium',.035],['wide',.07]],LENGTHS=[4,10,20],PLAYS=['off','grow','flipbook'];
+let shape=0,colour=0,spacing=1,length=0,play=0,live=false;
+const COUNT=40,NEAR=.45,WIDTH=360,LEVELS=[['low',.3],['medium',.18],['high',.1]];
+let gl,copy,show,quad,source,slices=[],background=null,state='idle',since=0,last=0,whole=false,level=1,stream=null,facing='environment',yaw=.7,pitch=.15,size=[360,640];
+const say=t=>{if(hint.textContent!==t)hint.textContent=t;};
+addEventListener('error',e=>{say('Error: '+e.message);$('status').textContent='Error: '+e.message;});
+const VERT_COPY=`#version 300 es
+in vec2 p;out vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
+const FRAG_COPY=`#version 300 es
+precision mediump float;uniform sampler2D tex;in vec2 uv;out vec4 c;void main(){c=vec4(texture(tex,uv).rgb,1);}`;
+const VERT=`#version 300 es
+in vec2 p;uniform mat4 proj,view,pose;uniform vec4 lens;uniform mat4 shift;uniform float dist;out vec2 uv;
+void main(){uv=p*.5+.5;vec3 q=vec3(dist*(p.x+lens.z)/lens.x,dist*(p.y+lens.w)/lens.y,-dist);gl_Position=proj*view*pose*shift*vec4(q,1);}`;
+const FRAG=`#version 300 es
+precision mediump float;uniform sampler2D tex,back;uniform float cut,age;uniform bool whole;uniform int look;in vec2 uv;out vec4 c;
+void main(){vec3 a=texture(tex,uv).rgb;if(!whole&&distance(a,texture(back,uv).rgb)<cut)discard;
+vec3 tint=mix(vec3(.3,.8,1.),vec3(1.,.45,.3),age);vec3 k=look==0?mix(a,tint,.35):look==1?a:look==2?mix(a,.5+.5*cos(6.283*(age+vec3(0.,.33,.67))),.65):mix(vec3(.75,.95,1.),a,.15);
+c=whole?vec4(k,.1):vec4(k,1);}`;
+function program(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));gl.attachShader(p,h);}
+ gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+ const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n);}return{p,u};}
+function setup(){if(gl)return;gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:false});if(!gl)throw new Error('This browser has no WebGL 2');copy=program(VERT_COPY,FRAG_COPY);show=program(VERT,FRAG);
+ quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);source=gl.createTexture();}
+function texture(){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);return t;}
+function snapshot(){size=[360,Math.round(360*video.videoHeight/video.videoWidth)];gl.activeTexture(gl.TEXTURE0);const t=texture();gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);return t;}
+function clear(){for(const s of slices)gl.deleteTexture(s);slices=[];if(background)gl.deleteTexture(background);background=null;state='idle';}
+// where slice i sits, relative to the phone position it was taken from
+function place(i){
+ const step=SPACES[spacing][1],name=SHAPES[shape],m=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);let dist=.8;
+ if(name==='away')dist=NEAR+i*step;
+ else if(name==='sideways')m[12]=(i-(slices.length-1)/2)*step*2;
+ else if(name==='rising')m[13]=i*step*1.3;
+ else{const around=name==='ring',a=i*(around?2*Math.PI/COUNT:step*5),c=Math.cos(a),n=Math.sin(a),pivot=around?0:-dist;
+  if(around)dist=NEAR+step*10;
+  m[0]=c;m[2]=-n;m[8]=n;m[10]=c;m[12]=-n*pivot;m[14]=pivot-c*pivot;if(!around)m[13]=i*step*.4;}
+ return{m,dist};
+}
+function capture(time){
+ if(state==='waiting'){const left=3000-(time-since);say('Keep still, stay out of view… '+Math.max(1,Math.ceil(left/1000)));if(left<=0){background=snapshot();state='recording';last=0;}return;}
+ if(state==='recording'&&time-last>=LENGTHS[length]*1000/COUNT){last=time;slices.push(snapshot());say('Move now. '+slices.length+' of '+COUNT);
+  if(slices.length>=COUNT){state='done';yaw=.7;pitch=.15;say('Done. Drag to turn your shape.');}}
+}
+// view matrix: turn the shape about its middle and stand back from it
+function orbit(){const d=NEAR+SPACES[spacing][1]*COUNT/2,pivot=SHAPES[shape]==='away'?d:.8,back=SHAPES[shape]==='ring'?1.8:pivot+.5,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),z=SHAPES[shape]==='ring'?0:pivot;
+ return new Float32Array([cy,sp*sy,-cp*sy,0, 0,cp,sp,0, sy,-sp*cy,cp*cy,0, sy*z,-sp*cy*z,cp*cy*z-back,1]);}
+function draw(time){
+ requestAnimationFrame(draw);if(!stream||!video.videoWidth)return;capture(time);
+ const w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+ gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ if(state!=='done'||!slices.length)return;
+ const f=1/Math.tan(Math.PI/6),va=size[0]/size[1];
+ gl.useProgram(show.p);gl.uniformMatrix4fv(show.u.proj,false,new Float32Array([f*h/w,0,0,0,0,f,0,0,0,0,-1.01,-1,0,0,-.1,0]));gl.uniformMatrix4fv(show.u.view,false,orbit());
+ gl.uniformMatrix4fv(show.u.pose,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.uniform4f(show.u.lens,f/va,f,0,0);
+ gl.uniform1i(show.u.tex,0);gl.uniform1i(show.u.back,1);gl.uniform1i(show.u.whole,whole);gl.uniform1f(show.u.cut,LEVELS[level][1]);gl.uniform1i(show.u.look,colour);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,background);gl.activeTexture(gl.TEXTURE0);
+ if(whole){gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);}else{gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);}
+ const head=Math.floor(time/120)%slices.length;
+ slices.forEach((t,i)=>{if(play===1&&i>head)return;if(play===2&&i!==head)return;const at=place(i);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniformMatrix4fv(show.u.shift,false,at.m);gl.uniform1f(show.u.dist,at.dist);gl.uniform1f(show.u.age,i/(COUNT-1));gl.drawArrays(gl.TRIANGLE_STRIP,0,4);});
+}
+function stop(){stream?.getTracks().forEach(t=>t.stop());stream=null;}
+async function camera(){stop();say('Starting camera…');stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280}},audio:false});video.srcObject=stream;await video.play();say('Hold the phone still, then tap Record.');}
+$('start').onclick=async()=>{try{setup();stage.style.display='block';await camera();}catch(e){stage.style.display='none';$('status').textContent='Camera did not start: '+e.name+' '+e.message;}};
+$('exit').onclick=()=>{stop();clear();stage.style.display='none';};
+$('flip').onclick=()=>{facing=facing==='environment'?'user':'environment';clear();camera().catch(e=>say('Camera did not start: '+e.message));};
+$('record').onclick=()=>{clear();state='waiting';since=performance.now();};
+$('clear').onclick=()=>{clear();say('Cleared. Tap Record.');};
+$('mode').onclick=e=>{whole=!whole;e.target.textContent='Show: '+(whole?'whole picture':'movement');};
+$('sense').onclick=e=>{level=(level+1)%3;e.target.textContent='Sensitivity: '+LEVELS[level][0];};
+$('options').onclick=()=>{const open=$('bar').classList.toggle('open');$('options').textContent=open?'Hide options':'Options';};
+const label=(id,text)=>$(id).textContent=text;
+$('shape').onclick=()=>{shape=(shape+1)%SHAPES.length;label('shape','Shape: '+SHAPES[shape]);};
+$('colour').onclick=()=>{colour=(colour+1)%COLOURS.length;label('colour','Colour: '+COLOURS[colour]);};
+$('space-btn').onclick=()=>{spacing=(spacing+1)%SPACES.length;label('space-btn','Spacing: '+SPACES[spacing][0]);};
+$('length').onclick=()=>{length=(length+1)%LENGTHS.length;label('length','Length: '+LENGTHS[length]+' s');};
+$('play').onclick=()=>{play=(play+1)%PLAYS.length;label('play','Replay: '+PLAYS[play]);};
+let drag=null;canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.008;pitch=Math.max(-1.3,Math.min(1.3,pitch+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY];};
+requestAnimationFrame(draw);
+window.timeSmear={get state(){return state;},get slices(){return slices.length;}};
+})();
+</script></body></html>
