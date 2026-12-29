@@ -1,11 +1,11 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Time Smear AR</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#10242b;color:#eaf7f1;font:17px/1.5 system-ui,sans-serif}main{max-width:620px;margin:auto;padding:18px}a{color:#baf4d5}button{font:inherit;padding:11px 14px;border-radius:9px;border:1px solid #6d8b7f;background:#fff;color:#16352f}#overlay{position:fixed;inset:0;display:none;flex-direction:column;justify-content:space-between;padding:14px;pointer-events:none}#overlay>*{pointer-events:auto}#hint{background:#10242bdd;border-radius:10px;padding:12px}#bar{display:flex;gap:6px;flex-wrap:wrap}#bar button,#bar select{font:inherit;font-size:15px;padding:9px 10px;border-radius:9px;min-height:44px;max-width:100%}#bar:not(.open) button:not(#record):not(#options):not(#exit),#bar:not(.open) label{display:none}#bar label{background:#10242bee;padding:5px;border-radius:8px}#settings{display:none;background:#10242bef;max-height:52vh;overflow:auto;padding:12px;border-radius:10px}#settings.open{display:block}#settings label{display:block;margin:8px 0}#settings select,#settings input{font:inherit;max-width:100%}canvas{display:none}</style></head><body>
-<main><a href="../projects/">AR Suite</a><h1>Time Smear</h1><p><b>Version 2.9 · Neon glow</b></p><p>Your movement becomes a shape hanging in the room. Time runs away from you: the newest slice is farthest.</p>
+<main><a href="../projects/">AR Suite</a><h1>Time Smear</h1><p><b>Version 3.0 · Motion ribbons</b></p><p>Your movement becomes a shape hanging in the room. Time runs away from you: the newest slice is farthest.</p>
 <ol><li>Rest your elbows or prop the phone, pointing at a plain area.</li><li>Tap <b>Record</b> and keep your hand out of view for 3 seconds.</li><li>When it says <b>Move now</b>, wave slowly, about half a metre from the phone, without moving the phone.</li><li>When it finishes, step to the side and look.</li></ol>
 <p><b>Options:</b> shape (away, sideways, rising, ring, spiral, wave, zigzag, expanding spiral or fan), colour, spacing, 4, 10 or 20 second recordings, replay, and a live trail that follows you as you move.</p><label for="cameraChoice">Camera: </label><select id="cameraChoice"><option value="rear">Rear camera</option><option value="front">Front camera</option></select><p><small>Front-camera AR requires browser and device support. Choose the camera before starting AR.</small></p><button id="start" disabled>Checking AR…</button><p id="status" role="status"></p><p><small>Pictures stay in this page on your phone and are gone when you close it. Nothing is uploaded.</small></p></main>
 <div id="overlay"><div id="hint"></div><div id="settings" aria-label="Effects and controls">
 <details open><summary>Effects</summary><label>Look <select id="effect"><option value="0">Original</option><option value="1">Silhouette</option><option value="2">Outline</option><option value="3">Neon glow</option><option value="4">Thermal colours</option><option value="5">Pixelate</option><option value="6">Electric edges</option></select></label>
-<label><input type="checkbox" id="fade"> Fade older slices</label><label><input type="checkbox" id="pulse"> Pulse brightness</label><label><input type="checkbox" id="shimmer"> Colour shimmer</label><label><input type="checkbox" id="mirror"> Mirror</label><label><input type="checkbox" id="warp"> Time warp</label><label><input type="checkbox" id="split"> Colour separation</label><label><input type="checkbox" id="kaleidoscope"> Kaleidoscope</label><label><input type="checkbox" id="burst"> Echo burst</label>
+<label><input type="checkbox" id="fade"> Fade older slices</label><label><input type="checkbox" id="pulse"> Pulse brightness</label><label><input type="checkbox" id="shimmer"> Colour shimmer</label><label><input type="checkbox" id="mirror"> Mirror</label><label><input type="checkbox" id="warp"> Time warp</label><label><input type="checkbox" id="split"> Colour separation</label><label><input type="checkbox" id="kaleidoscope"> Kaleidoscope</label><label><input type="checkbox" id="burst"> Echo burst</label><label><input type="checkbox" id="ribbon"> Motion ribbon</label><label>Ribbon width <input id="ribbonWidth" type="range" min="1" max="20" value="5"></label>
 <label>Effect intensity <input id="intensity" type="range" min="0" max="100" value="65"></label></details>
 <details><summary>Trail and playback</summary><label>Spacing <input id="spacingRange" type="range" min="1" max="100" value="35"></label><label>Size <input id="sizeRange" type="range" min="50" max="200" value="100"></label><label>Opacity <input id="opacityRange" type="range" min="5" max="100" value="100"></label><label>Visible trail slices <input id="trailRange" type="range" min="1" max="40" value="40"></label><label>Replay speed <input id="speedRange" type="range" min="25" max="300" value="100"></label><label><input type="checkbox" id="reverse"> Reverse playback</label><label><input type="checkbox" id="reverseSpace"> Reverse trail arrangement</label></details>
 <details><summary>Presets</summary><button id="presetGhost">Ghost</button><button id="presetNeon">Neon Trail</button><button id="presetTunnel">Time Tunnel</button></details></div><div id="bar"><button id="record">Record</button><button id="options">Options</button><label>Show <select id="mode"><option value="0">Movement</option><option value="1">Whole picture</option></select></label><label>Shape <select id="shape"><option value="0">Away</option><option value="1">Sideways</option><option value="2">Rising</option><option value="3">Ring</option><option value="4">Spiral</option><option value="5">Wave</option><option value="6">Zigzag</option><option value="7">Expanding spiral</option><option value="8">Fan</option></select></label><label>Colour <select id="colour"><option value="0">Time</option><option value="1">Natural</option><option value="2">Rainbow</option><option value="3">Ghost</option></select></label><label>Spacing <select id="space-btn"><option value="0">Tight</option><option value="1" selected>Medium</option><option value="2">Wide</option></select></label><label>Recording length <select id="length"><option value="0">4 seconds</option><option value="1">10 seconds</option><option value="2">20 seconds</option></select></label><label>Replay <select id="play"><option value="0">Off</option><option value="1">Grow</option><option value="2">Flipbook</option><option value="3">Strobe</option><option value="4">Slice scan</option></select></label><button id="live">Live trail: off</button><button id="freeze">Freeze latest moment</button><label>Sensitivity <select id="sense"><option value="0">Low</option><option value="1" selected>Medium</option><option value="2">High</option></select></label><button id="clear">Clear</button><button id="exit">Exit</button></div></div>
@@ -16,7 +16,7 @@ const $=id=>document.getElementById(id),start=$('start'),status=$('status'),over
 const SHAPES=['away','sideways','rising','ring','spiral','wave','zigzag','expanding spiral','fan'],COLOURS=['time','natural','rainbow','ghost'],SPACES=[['tight',.018],['medium',.035],['wide',.07]],LENGTHS=[4,10,20],PLAYS=['off','grow','flipbook','strobe','slice scan'];
 let shape=0,colour=0,spacing=1,length=0,play=0,live=false;
 const COUNT=40,NEAR=.45,WIDTH=360,LEVELS=[['low',.3],['medium',.18],['high',.1]];
-let gl,session,binding,space,copy,show,quad,slices=[],background=null,state='idle',since=0,last=0,whole=false,level=1;
+let gl,session,binding,space,copy,show,ribbonProgram,ribbonBuffer,quad,slices=[],background=null,backgroundPixels=null,lastPixels=null,state='idle',since=0,last=0,whole=false,level=1;
 const VERT_COPY=`#version 300 es
 in vec2 p;out vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
 const FRAG_COPY=`#version 300 es
@@ -49,10 +49,14 @@ void main(){
  if(shimmer)k*=.7+.3*cos(clock*2.+age*9.+vec3(0.,2.,4.));if(pulse)k*=.65+.35*sin(clock*3.);
  float alpha=opacity*(whole?.1:1.)*(fade?mix(.08,1.,age):1.);c=vec4(k,alpha);
 }`;
+const VERT_RIBBON=`#version 300 es
+in vec3 p;uniform mat4 proj,view;void main(){gl_Position=proj*view*vec4(p,1.);}`;
+const FRAG_RIBBON=`#version 300 es
+precision mediump float;out vec4 c;void main(){c=vec4(.1,.9,1.,.6);}`;
 function program(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));gl.attachShader(p,h);}
  gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
  const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n);}return{p,u};}
-function setup(){if(gl)return;gl=document.querySelector('canvas').getContext('webgl2',{xrCompatible:true,alpha:true});copy=program(VERT_COPY,FRAG_COPY);show=program(VERT,FRAG);
+function setup(){if(gl)return;gl=document.querySelector('canvas').getContext('webgl2',{xrCompatible:true,alpha:true});copy=program(VERT_COPY,FRAG_COPY);show=program(VERT,FRAG);ribbonProgram=program(VERT_RIBBON,FRAG_RIBBON);ribbonBuffer=gl.createBuffer();
  quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);}
 function snapshot(camera){
  const source=binding.getCameraImage(camera),h=Math.round(WIDTH*camera.height/camera.width),texture=gl.createTexture(),frame=gl.createFramebuffer();
@@ -61,9 +65,9 @@ function snapshot(camera){
  for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
  gl.bindFramebuffer(gl.FRAMEBUFFER,frame);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
  gl.viewport(0,0,WIDTH,h);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(copy.p);gl.bindTexture(gl.TEXTURE_2D,source);gl.uniform1i(copy.u.tex,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
- gl.deleteFramebuffer(frame);return texture;
+ lastPixels=new Uint8Array(WIDTH*h*4);gl.readPixels(0,0,WIDTH,h,gl.RGBA,gl.UNSIGNED_BYTE,lastPixels);gl.deleteFramebuffer(frame);return texture;
 }
-function clear(){for(const s of slices)gl.deleteTexture(s.texture);slices=[];if(background)gl.deleteTexture(background);background=null;state='idle';}
+function clear(){for(const s of slices)gl.deleteTexture(s.texture);slices=[];if(background)gl.deleteTexture(background);background=null;backgroundPixels=null;lastPixels=null;state='idle';}
 const say=t=>{if(hint.textContent!==t)hint.textContent=t;};
 // where slice i sits, relative to the phone position it was taken from
 function place(i){
@@ -80,11 +84,32 @@ function place(i){
   m[0]=c;m[2]=-n;m[8]=n;m[10]=c;m[12]=-n*pivot;m[14]=pivot-c*pivot;if(!around)m[13]=i*step*.4;}
  return{m,dist};
 }
+function motionCenter(pixels,base){
+ if(!pixels||!base||pixels.length!==base.length)return null;
+ let x=0,y=0,n=0;const h=pixels.length/(WIDTH*4),cut=LEVELS[level][1]*255;
+ for(let row=0;row<h;row+=3)for(let col=0;col<WIDTH;col+=3){const k=(row*WIDTH+col)*4;
+  const diff=Math.hypot(pixels[k]-base[k],pixels[k+1]-base[k+1],pixels[k+2]-base[k+2]);
+  if(diff>=cut){x+=col;y+=row;n++;}}
+ return n>8?[x/n/WIDTH*2-1,y/n/h*2-1]:null;
+}
+function pointWorld(s,at){
+ const c=s.center,l=s.lens,d=at.dist,m=at.m,p=s.pose;
+ let x=d*(c[0]+l[2])/l[0],y=d*(c[1]+l[3])/l[1],z=-d;
+ let ax=m[0]*x+m[4]*y+m[8]*z+m[12],ay=m[1]*x+m[5]*y+m[9]*z+m[13],az=m[2]*x+m[6]*y+m[10]*z+m[14];
+ return [p[0]*ax+p[4]*ay+p[8]*az+p[12],p[1]*ax+p[5]*ay+p[9]*az+p[13],p[2]*ax+p[6]*ay+p[10]*az+p[14]];
+}
+function drawRibbon(view){
+ if(!$('ribbon').checked)return;const vertices=[],w=Number($('ribbonWidth').value)/1000;
+ slices.forEach((s,i)=>{if(!s.center)return;const at=place($('reverseSpace').checked?slices.length-1-i:i),p=pointWorld(s,at);vertices.push(p[0]-w,p[1],p[2],p[0]+w,p[1],p[2]);});
+ if(vertices.length<12)return;
+ gl.useProgram(ribbonProgram.p);gl.uniformMatrix4fv(ribbonProgram.u.proj,false,view.projectionMatrix);gl.uniformMatrix4fv(ribbonProgram.u.view,false,view.transform.inverse.matrix);
+ gl.bindBuffer(gl.ARRAY_BUFFER,ribbonBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,vertices.length/3);
+}
 function capture(time,view){
  if(state==='waiting'){const left=3000-(time-since);say('Keep still, hand out of view… '+Math.max(1,Math.ceil(left/1000)));
-  if(left<=0){background=snapshot(view.camera);state='recording';last=0;}return;}
+  if(left<=0){background=snapshot(view.camera);backgroundPixels=lastPixels;state='recording';last=0;}return;}
  if(state==='recording'&&time-last>=(live?150:LENGTHS[length]*1000/COUNT)){last=time;const P=view.projectionMatrix;
-  slices.push({texture:snapshot(view.camera),pose:new Float32Array(view.transform.matrix),lens:[P[0],P[5],P[8],P[9]]});
+  const texture=snapshot(view.camera);slices.push({texture,center:motionCenter(lastPixels,backgroundPixels),pose:new Float32Array(view.transform.matrix),lens:[P[0],P[5],P[8],P[9]]});
   if(live){if(slices.length>COUNT){const oldest=slices.findIndex(x=>!x.pinned);if(oldest>=0)gl.deleteTexture(slices.splice(oldest,1)[0].texture);}say('Live trail. Keep the phone still and move.');return;}
   say('Move now. '+slices.length+' of '+COUNT);
   if(slices.length>=COUNT){state='done';say('Done. Step to the side and look back at where you waved.');}}
@@ -104,6 +129,7 @@ function draw(time,frame){
  for(const key of ['fade','pulse','shimmer','mirror','warp','split','kaleidoscope'])gl.uniform1i(show.u[key],$(key).checked);
  let head=Math.floor(time/120*(+$('speedRange').value/100))%slices.length;if($('reverse').checked)head=slices.length-1-head;
  slices.forEach((s,i)=>{if(i<slices.length-Number($('trailRange').value))return;if(play===1&&i>head)return;if(play===2&&i!==head)return;if(play===3&&i%4!==head%4)return;const at=place($('reverseSpace').checked?slices.length-1-i:i);gl.uniformMatrix4fv(show.u.shift,false,at.m);gl.bindTexture(gl.TEXTURE_2D,s.texture);gl.uniformMatrix4fv(show.u.pose,false,s.pose);gl.uniform4fv(show.u.lens,s.lens);gl.uniform1f(show.u.dist,at.dist);gl.uniform1f(show.u.age,i/(COUNT-1));gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if($('burst').checked){for(const dx of [-.3,.3]){const echo=new Float32Array(at.m);echo[12]+=dx*(1+Number($('intensity').value)/100);gl.uniformMatrix4fv(show.u.shift,false,echo);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}}});
+ drawRibbon(view);
 }
 start.onclick=async()=>{try{
  const requiredFeatures=['camera-access','dom-overlay'];if($('cameraChoice').value==='front')requiredFeatures.push('front-facing');
