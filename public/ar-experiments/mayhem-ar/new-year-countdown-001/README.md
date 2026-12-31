@@ -1,0 +1,2 @@
+# New Year Countdown AR 1.0
+Live target: midnight NSW, 1 January 2027 (31 December 2026 at 13:00 UTC). Demo is optional and does not change the real target. Uses the Suite's existing Three.js vendor. Place via native WebXR hit test, use native anchor if supported; manual mode fixes a point on local-floor three metres ahead. Movement and height are offsets from the chosen world point, and scaling is a child transform. All rendering is local; no images or camera data uploaded. Physical phone testing is separate. 
