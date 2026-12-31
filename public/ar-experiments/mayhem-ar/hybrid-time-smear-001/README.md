@@ -1,8 +1,8 @@
-# Hybrid Time Smear 1.1
+# Hybrid Time Smear 1.2
 
 Separate AR Suite experiment; original Time Smear is unchanged.
 
-- Open the same app on both phones using Android Chrome and the same Wi-Fi/hotspot. Create a short viewer code on the viewing phone; enter the ten uppercase letters/numbers on the capture phone and tap Join. Code pairing uses the public PeerServer for connection metadata only, requires internet on both phones, and expires after five minutes. The existing offline long-link pairing remains available.
+- Open the same app on both phones using Android Chrome and the same Wi-Fi/hotspot. Create a short viewer code on the viewing phone; enter the six uppercase letters/numbers on the capture phone and tap Join. Code pairing uses the public PeerServer for connection metadata only, requires internet on both phones, and expires after two minutes. The existing offline long-link pairing remains available.
 - PeerJS 1.5.5 is bundled locally under its MIT license. Short codes use a cryptographically generated alphabet without easily confused characters; room IDs are derived from the code and both phones check a code proof before enabling capture.
 - On the capture phone select Front or Rear and explicitly enable the camera. Record locally, or allow the viewer to start the 4/10/20-second capture or live trail while the camera is enabled. A 3-second empty-background countdown precedes recording. The capture phone can stop at any time or disconnect, which stops its camera.
 - On the viewer start immersive AR, aim at a tracked surface and tap Place trail when the circle appears. Adjust height, scale, effects and shape in Options, or hide the menu. The view is spatially anchored to the chosen local scene; two phones do not share a calibrated spatial coordinate system. Time Smear is a stack of motion-image slices, not multi-camera photogrammetry or measured depth.

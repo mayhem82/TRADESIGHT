@@ -7,7 +7,7 @@ let event={window:null,document:doc,RTCPeerConnection:PC,Peer:FakePeer,TextEncod
 
 let peers=new Map(),pcount=0;
 class FakeConn extends EventEmitter{
- constructor(){super();this.open=false;this.dataChannel={bufferedAmount:0};this.bufferSize=0;this.label='hybrid-smear-v11';}
+ constructor(){super();this.open=false;this.dataChannel={bufferedAmount:0};this.bufferSize=0;this.label='hybrid-smear-v12';}
  send(s){assert(this.open);setTimeout(()=>this.other.open&&this.other.emit('data',s),0)}
  close(){if(!this.open)return;this.open=false;this.emit('close');if(this.other?.open){this.other.open=false;this.other.emit('close');}}
 }
@@ -23,9 +23,9 @@ const v=ctx(),c=ctx();await v.get('makeOffer').onclick();assert(v.get('pairOutpu
 
 const viewer=ctx(true),capture=ctx(true),wait=async(fn)=>{for(let i=0;i<500&&!fn();i++)await new Promise(r=>setTimeout(r,2));assert(fn());};
 await viewer.get('makeCode').onclick();
-await wait(()=>viewer.get('shortCode').textContent.length===11);
-const room=viewer.get('shortCode').textContent;assert(/^[ACDEFGHJKMNPQRTUVWXY34679]{5}-[ACDEFGHJKMNPQRTUVWXY34679]{5}$/.test(room));assert(/[0-9]/.test(room)&&/[A-Z]/.test(room));
-capture.get('shortCodeInput').value=room.toLowerCase().replace('-',' ');
+await wait(()=>viewer.get('shortCode').textContent.length===6);
+const room=viewer.get('shortCode').textContent;assert(/^[ACDEFGHJKMNPQRTUVWXY34679]{6}$/.test(room));assert(/[0-9]/.test(room)&&/[A-Z]/.test(room));
+capture.get('shortCodeInput').value=room.toLowerCase().slice(0,3)+' '+room.toLowerCase().slice(3);
 await capture.get('joinCode').onclick();
 await wait(()=>viewer.event.hybridPeer.connected&&capture.event.hybridPeer.connected);
 assert.equal(viewer.event.hybridPeer.role,'viewer');assert.equal(capture.event.hybridPeer.role,'capture');
