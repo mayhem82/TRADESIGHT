@@ -19,16 +19,18 @@ with sync_playwright() as p:
     try:
         for page in (viewer,capture): page.goto(url)
         viewer.locator("#makeCode").click()
-        viewer.wait_for_function("document.querySelector('#shortCode').textContent.length === 6",timeout=30000)
+        viewer.wait_for_function("document.querySelector('#shortCode').textContent.length === 4",timeout=30000)
         code = viewer.locator("#shortCode").inner_text()
         capture.locator("#shortCodeInput").fill(code)
         capture.locator("#joinCode").click()
         viewer.wait_for_function("window.hybridPeer.connected === true",timeout=65000)
         capture.wait_for_function("window.hybridPeer.connected === true",timeout=65000)
         print("Real browser direct code pairing established",json.dumps({"viewer":snapshot(viewer),"capture":snapshot(capture)}),flush=True)
-        capture.locator("#enableCamera").click()
+        assert viewer.evaluate("window.hybridPeer.transport") == 'native-video'
+        assert capture.evaluate("window.hybridPeer.transport") == 'native-video'
         viewer.wait_for_function("document.querySelector('#viewerLink').textContent.includes('CAMERA RECEIVING')",timeout=20000)
         capture.wait_for_function("document.querySelector('#captureLink').textContent.includes('viewer received')",timeout=20000)
+        assert viewer.evaluate("window.hybridPeer.mediaStats().then(s=>s.video&&s.frames>0)")
         assert viewer.locator("#receivedPreview").is_visible()
         assert viewer.evaluate("document.querySelector('#receivedPreview').getContext('2d').getImageData(20,20,20,20).data.some((x,i)=>i%4!==3&&x>0)")
         viewer.locator("#testRecord").click()
@@ -37,7 +39,7 @@ with sync_playwright() as p:
         capture.locator("#cameraOff").click()
         viewer.wait_for_function("document.querySelector('#viewerLink').textContent.includes('camera off')")
         assert viewer.locator("#receivedPreview").is_hidden()
-        print("PASS: real Chromium short-code WebRTC, frame confirmation, 40 motion slices, camera stop. Synthetic camera; physical phones and AR untested.")
+        print("PASS: real Chromium four-character native video WebRTC, inbound video frames decoded, frame confirmation, 40 motion slices, camera stop. Synthetic camera; physical phones and AR untested.")
     except Exception:
         print("PAIRING DIAGNOSTICS",json.dumps({"viewer":snapshot(viewer),"capture":snapshot(capture)}),flush=True)
         raise
