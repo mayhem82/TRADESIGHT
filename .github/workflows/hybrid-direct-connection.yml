@@ -1,0 +1,22 @@
+name: Hybrid Time Smear direct browser test
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/ar-experiments/mayhem-ar/hybrid-time-smear-001/**'
+      - '.github/workflows/hybrid-direct-connection.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  peer-to-peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser verification tools
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Real Chromium direct code pairing and synthetic camera frames
+        run: python public/ar-experiments/mayhem-ar/hybrid-time-smear-001/test-browser.py

@@ -27,46 +27,61 @@ async function offer(){disconnect();setRole('viewer');pairId=crypto.randomUUID()
 async function answer(o){disconnect();setRole('capture');pairId=o.id;tell('Preparing response…');const p=fresh();await p.setRemoteDescription({type:'offer',sdp:o.sdp});await p.setLocalDescription(await p.createAnswer());await waitICE(p);output.value=link(p.localDescription);tell('Share this response back to the viewer phone. Keep this page open.');}
 async function apply(){const o=parse(input.value);if(o.type==='offer')await answer(o);else {if(role!=='viewer'||!pc||pairId!==o.id)throw Error('Paste the response into the original viewer page without reloading it.');await pc.setRemoteDescription({type:'answer',sdp:o.sdp});tell('Connecting…');}}
 
-// Short codes use PeerServer only for signaling. No STUN/TURN or media relay.
+// Short codes use PeerServer for signaling and STUN only for direct route discovery.
+// Never include a TURN server; all image data is encrypted peer-to-peer.
+const DIRECT_ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}],iceTransportPolicy:'all',sdpSemantics:'unified-plan'};
+const diag=s=>$('pairDiagnostic').textContent=s;
+function pairStage(s){tell(s);if(role==='capture')captureLink(s);if(role==='viewer')$('viewerLink').textContent=s;}
+function pairingButtons(disabled){$('makeCode').disabled=disabled;$('joinCode').disabled=disabled;}
+function clearDiagnostic(){diag('');pairingButtons(false);}
+function reportRoute(conn,epoch){const rtc=conn.peerConnection;if(!rtc?.getStats)return;rtc.getStats().then(stats=>{if(epoch!==shortEpoch||channel?.readyState!=='open')return;let pair;for(const x of stats.values()){if(x.type==='transport'&&x.selectedCandidatePairId)pair=stats.get(x.selectedCandidatePairId);if(!pair&&x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded')pair=x;}if(pair){const l=stats.get(pair.localCandidateId),r=stats.get(pair.remoteCandidateId);if(l?.candidateType==='relay'||r?.candidateType==='relay'){disconnect();pairStage('Connection refused: indirect relay detected.');return;}diag('Direct path established · '+(l?.candidateType||'unknown')+' / '+(r?.candidateType||'unknown')+' · no media relay');}else diag('Encrypted direct data channel open · no relay configured');}).catch(()=>diag('Encrypted direct data channel open · no relay configured'));}
 const codeAlphabet='ACDEFGHJKMNPQRTUVWXY34679';
 const cleanCode=s=>String(s).toUpperCase().replace(/[\s-]/g,'');
 function generateCode(){let out='';const n=codeAlphabet.length,limit=256-256%n;while(out.length<6){const x=crypto.getRandomValues(new Uint8Array(1))[0];if(x<limit)out+=codeAlphabet[x%n];}return /[A-Z]/.test(out)&&/[0-9]/.test(out)?out:generateCode();}
 const validCode=c=>c.length===6&&[...c].every(x=>codeAlphabet.includes(x));
 async function digest(s){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
-let shortPeer=null,shortPending=null,shortExpiry=null,shortEpoch=0;
-function resetShort(){shortEpoch++;clearTimeout(shortExpiry);shortExpiry=null;const b=shortPeer;shortPeer=null;shortPending=null;b?.destroy();if($('shortCodeBox'))$('shortCodeBox').hidden=true;if($('shortCode'))$('shortCode').textContent='';if($('shortCodeInput'))$('shortCodeInput').value='';}
-function shortError(message,epoch){if(epoch!==shortEpoch)return;resetShort();captureButtons(false);captureLink('NOT CONNECTED');publish('disconnect');tell(message);$('pairControls').hidden=false;}
-function broker(id){if(typeof window.Peer!=='function')throw Error('Code pairing unavailable; try offline link pairing.');return new window.Peer(id,{host:'0.peerjs.com',port:443,secure:true,path:'/',config:{iceServers:[],sdpSemantics:'unified-plan'},debug:0});}
+let shortPeer=null,shortPending=null,shortExpiry=null,shortConnectionTimer=null,shortEpoch=0;
+function resetShort(){shortEpoch++;clearDiagnostic();clearTimeout(shortConnectionTimer);shortConnectionTimer=null;clearTimeout(shortExpiry);shortExpiry=null;const b=shortPeer;shortPeer=null;shortPending=null;b?.destroy();if($('shortCodeBox'))$('shortCodeBox').hidden=true;if($('shortCode'))$('shortCode').textContent='';if($('shortCodeInput'))$('shortCodeInput').value='';}
+function shortError(message,epoch,detail=''){if(epoch!==shortEpoch)return;resetShort();captureButtons(false);publish('disconnect');pairStage(message);diag(detail);$('pairControls').hidden=false;}
+function broker(id){if(typeof window.Peer!=='function')throw Error('Code pairing unavailable; try offline link pairing.');return new window.Peer(id,{host:'0.peerjs.com',port:443,secure:true,path:'/',config:DIRECT_ICE,debug:0});}
 function proveConnection(conn,code,self,epoch){
+ if(!conn){shortError('Pairing could not start. Create a fresh code.',epoch);return;}
  if(shortPending||epoch!==shortEpoch){conn.close();return;}
- shortPending=conn;let verified=false,opened=false,proofSent=false,proofValid=false,ad=null;
- const other=self==='viewer'?'capture':'viewer';
- const timer=setTimeout(()=>fail('Code pairing timed out. Keep both phones on the same network.'),20000);
- function fail(message){clearTimeout(timer);if(epoch!==shortEpoch)return;shortPending=null;conn.close();if(self==='capture'){shortError(message,epoch);}else if(shortPeer){tell(message+' Waiting for the correct capture phone.');}}
- function openedProof(){if(!opened||!proofSent||!proofValid||verified||epoch!==shortEpoch)return;verified=true;clearTimeout(timer);clearTimeout(shortExpiry);shortExpiry=null;
+ shortPending=conn;let verified=false,opened=false,proofSent=false,proofValid=false,ad=null,settled=false;
+ const other=self==='viewer'?'capture':'viewer',rtc=conn.peerConnection,candidates={host:0,srflx:0,prflx:0,relay:0};
+ const status=()=>{const state=rtc?.iceConnectionState||'starting',gathering=rtc?.iceGatheringState||'starting';return 'Network: '+state+' · '+gathering+' · local '+candidates.host+', internet-discovered '+candidates.srflx;};
+ const update=()=>{if(epoch!==shortEpoch||settled||verified)return;diag(status());if(rtc?.remoteDescription&&!opened)pairStage((self==='viewer'?'Capture phone found':'Viewer found')+' · establishing direct link…');};
+ rtc?.addEventListener?.('icecandidate',e=>{const type=e.candidate?.type||e.candidate?.candidate?.match(/ typ (\w+)/)?.[1];if(type in candidates)candidates[type]++;update();});
+ for(const event of ['signalingstatechange','icegatheringstatechange','iceconnectionstatechange','connectionstatechange'])rtc?.addEventListener?.(event,update);
+ update();
+ const timer=shortConnectionTimer=setTimeout(()=>fail(opened?'Code verification timed out. Create a fresh code on both phones.':'No direct network path established. Reconnect both phones to the same Wi-Fi or hotspot and create a fresh code.'),45000);
+ function fail(message){if(settled||verified||epoch!==shortEpoch)return;settled=true;clearTimeout(timer);const detail=status();shortError(message,epoch,detail);conn.close();}
+ function openedProof(){if(!opened||!proofSent||!proofValid||verified||settled||epoch!==shortEpoch)return;verified=true;settled=true;clearTimeout(timer);clearTimeout(shortExpiry);shortExpiry=null;
    ad={get readyState(){return conn.open?'open':'closed';},get bufferedAmount(){return (conn.dataChannel?.bufferedAmount||0)+((conn.bufferSize||0)*12000);},send:s=>conn.send(s),close:()=>conn.close()};
-   attach(ad);ad.onopen();shortPeer?.disconnect();
+   attach(ad);ad.onopen();reportRoute(conn,epoch);shortPeer?.disconnect();
  }
- conn.on('open',async()=>{opened=true;try{const proof=await digest('hybrid-smear-v13-proof:'+self+':'+code);if(epoch!==shortEpoch||!conn.open)return;conn.send(JSON.stringify({k:'code-proof',proof}));proofSent=true;openedProof();}catch(e){fail('Could not verify code.');}});
- conn.on('data',async data=>{if(epoch!==shortEpoch)return;if(verified){ad?.onmessage({data});return;}try{if(typeof data!=='string'||data.length>256)throw Error();const m=JSON.parse(data);const expected=await digest('hybrid-smear-v13-proof:'+other+':'+code);if(m.k!=='code-proof'||m.proof!==expected)throw Error();proofValid=true;openedProof();}catch{fail('Incorrect or unexpected pairing request.');}});
- conn.on('close',()=>{clearTimeout(timer);if(epoch!==shortEpoch)return;if(verified){ad?.onclose();shortPending=null;}else if(shortPending===conn){shortPending=null;if(self==='capture')shortError('Code connection closed. Try again.',epoch);else tell('Waiting for capture phone.');}});
- conn.on('error',()=>{if(verified){ad?.onerror();}else fail('Could not connect directly. Check the code and Wi-Fi.');});
+ async function onOpen(){if(opened||settled||epoch!==shortEpoch)return;opened=true;pairStage('Direct network path open · verifying both phones…');try{const proof=await digest('hybrid-smear-v14-proof:'+self+':'+code);if(epoch!==shortEpoch||!conn.open)return;conn.send(JSON.stringify({k:'code-proof',proof}));proofSent=true;openedProof();}catch(e){fail('Could not verify code.');}}
+ conn.on('open',onOpen);
+ conn.on('data',async data=>{if(epoch!==shortEpoch)return;if(verified){ad?.onmessage({data});return;}try{if(typeof data!=='string'||data.length>256)throw Error();const m=JSON.parse(data);const expected=await digest('hybrid-smear-v14-proof:'+other+':'+code);if(m.k!=='code-proof'||m.proof!==expected)throw Error();proofValid=true;openedProof();}catch{fail('Incorrect or unexpected pairing request.');}});
+ conn.on('close',()=>{clearTimeout(timer);if(epoch!==shortEpoch)return;if(verified){ad?.onclose();shortPending=null;pairingButtons(false);}else fail('Direct connection closed before pairing. Create a fresh code.');});
+ conn.on('error',()=>{if(verified){ad?.onerror();}else fail('Direct connection failed. Create a fresh code.');});
+ if(conn.open)onOpen();
 }
 async function makeCode(){
- disconnect();setRole('viewer');const epoch=shortEpoch,code=generateCode(),id='hybrid-v13-'+(await digest('hybrid-smear-v13-id:'+code)).slice(0,40);
- if(epoch!==shortEpoch)return;tell('Creating short code…');let b;
+ disconnect();setRole('viewer');pairingButtons(true);pairStage('Preparing viewer code…');const epoch=shortEpoch,code=generateCode(),id='hybrid-v14-'+(await digest('hybrid-smear-v14-id:'+code)).slice(0,40);
+ if(epoch!==shortEpoch)return;pairingButtons(true);pairStage('Opening code service…');let b;
  try{b=shortPeer=broker(id);}catch(e){shortError(e.message,epoch);return;}
  shortExpiry=setTimeout(()=>shortError('Code expired. Create a new viewer code.',epoch),120000);
- b.on('open',()=>{if(epoch!==shortEpoch)return;$('shortCodeBox').hidden=false;$('shortCode').textContent=code;tell('Enter this code on the capture phone. Waiting for connection…');});
- b.on('connection',conn=>{if(epoch!==shortEpoch||conn.label!=='hybrid-smear-v13'){conn.close();return;}proveConnection(conn,code,'viewer',epoch);});
+ b.on('open',()=>{if(epoch!==shortEpoch)return;$('shortCodeBox').hidden=false;$('shortCode').textContent=code;pairStage('Code active · enter '+code+' on the capture phone.');diag('Code service connected · waiting for capture request');});
+ b.on('connection',conn=>{if(epoch!==shortEpoch||conn.label!=='hybrid-smear-v14'){conn.close();return;}pairStage('Capture phone found · negotiating direct link…');proveConnection(conn,code,'viewer',epoch);});
  b.on('error',e=>{if(epoch!==shortEpoch)return;if(channel?.readyState==='open')return;shortError(e.type==='unavailable-id'?'Code already in use. Create a new code.':'Code service unavailable. Try again or use offline links.',epoch);});
 }
 async function joinCode(){
  const code=cleanCode($('shortCodeInput').value);if(!validCode(code))throw Error('Enter the six-character viewer code. Spaces and hyphens are optional.');
- disconnect();setRole('capture');const epoch=shortEpoch,id='hybrid-v13-'+(await digest('hybrid-smear-v13-id:'+code)).slice(0,40);if(epoch!==shortEpoch)return;tell('Joining viewer code…');
+ disconnect();setRole('capture');pairingButtons(true);pairStage('Preparing to join viewer code '+code+'…');const epoch=shortEpoch,id='hybrid-v14-'+(await digest('hybrid-smear-v14-id:'+code)).slice(0,40);if(epoch!==shortEpoch)return;pairingButtons(true);pairStage('Joining viewer code '+code+'…');
  let b;try{b=shortPeer=broker(undefined);}catch(e){shortError(e.message,epoch);return;}
- shortExpiry=setTimeout(()=>shortError('Could not find the viewer. Check the code and internet connection.',epoch),30000);
- b.on('open',()=>{if(epoch!==shortEpoch)return;const conn=b.connect(id,{label:'hybrid-smear-v13',serialization:'raw',reliable:true});proveConnection(conn,code,'capture',epoch);});
+ shortExpiry=setTimeout(()=>shortError('Pairing timed out. Create a new viewer code and join again.',epoch),65000);
+ b.on('open',()=>{if(epoch!==shortEpoch)return;pairStage('Code service connected · looking for viewer '+code+'…');const conn=b.connect(id,{label:'hybrid-smear-v14',serialization:'raw',reliable:true});proveConnection(conn,code,'capture',epoch);});
  b.on('error',e=>{if(epoch!==shortEpoch||channel?.readyState==='open')return;shortError(e.type==='peer-unavailable'?'Viewer code not found. Check the code and keep the viewer open.':'Code service unavailable. Try again or use offline links.',epoch);});
 }
 function action(fn){return async()=>{try{await fn()}catch(e){tell(e.message||String(e));}};}

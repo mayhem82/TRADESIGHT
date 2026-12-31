@@ -7,12 +7,12 @@ let event={window:null,document:doc,RTCPeerConnection:PC,Peer:FakePeer,TextEncod
 
 let peers=new Map(),pcount=0;
 class FakeConn extends EventEmitter{
- constructor(){super();this.open=false;this.dataChannel={bufferedAmount:0};this.bufferSize=0;this.label='hybrid-smear-v13';}
+ constructor(){super();this.open=false;this.dataChannel={bufferedAmount:0};this.bufferSize=0;this.label='hybrid-smear-v14';}
  send(s){assert(this.open);setTimeout(()=>this.other.open&&this.other.emit('data',s),0)}
  close(){if(!this.open)return;this.open=false;this.emit('close');if(this.other?.open){this.other.open=false;this.other.emit('close');}}
 }
 class FakePeer extends EventEmitter{
- constructor(id,opts){super();assert.deepEqual(opts.config.iceServers.length,0);this.id=id||'random-'+ ++pcount;this.connections=[];peers.set(this.id,this);setTimeout(()=>this.emit('open',this.id),0);}
+ constructor(id,opts){super();assert.equal(opts.config.iceServers.length,1);assert(opts.config.iceServers[0].urls.every(url=>url.startsWith('stun:')));this.id=id||'random-'+ ++pcount;this.connections=[];peers.set(this.id,this);setTimeout(()=>this.emit('open',this.id),0);}
  connect(id,o){const remote=peers.get(id);const a=new FakeConn(),b=new FakeConn();a.other=b;b.other=a;a.label=b.label=o.label;assert.equal(o.serialization,'raw');assert(o.reliable);this.connections.push(a);
  if(!remote){setTimeout(()=>this.emit('error',{type:'peer-unavailable'}),0);return a;}remote.connections.push(b);setTimeout(()=>{remote.emit('connection',b);a.open=b.open=true;a.emit('open');b.emit('open');},0);return a;}
  disconnect(){peers.delete(this.id);}
@@ -37,3 +37,5 @@ assert.equal(viewer.events.filter(e=>e.type==='hybrid:image'&&e.detail.kind==='s
 capture.get('cameraOff').onclick();await wait(()=>viewer.events.some(e=>e.type==='hybrid:camera-off'));capture.event.hybridPeer.disconnect();
 assert(!viewer.event.hybridPeer.connected&&!capture.event.hybridPeer.connected);
 console.log('Short code mock: readable format, lower-case/space acceptance, direct-only transport, proof handshake, broker release, 40 frames, disconnect passed.');
+
+const missing=ctx(true);missing.get('shortCodeInput').value='A3C4D6';await missing.get('joinCode').onclick();await wait(()=>missing.get('pairStatus').textContent.includes('Viewer code not found'));assert(!missing.event.hybridPeer.connected);assert(!missing.get('joinCode').disabled);assert(missing.get('enableCamera').disabled);missing.event.hybridPeer.disconnect();console.log('Unreachable viewer: explicit error, retry enabled, camera still disabled.');
