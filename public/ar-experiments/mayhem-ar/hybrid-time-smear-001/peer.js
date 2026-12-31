@@ -14,7 +14,7 @@ function parse(s){let raw=s.trim();if(raw.includes('#'))raw=raw.split('#').at(-1
 function link(desc){return location.href.split('#')[0]+'#hybrid='+encode({v:1,id:pairId,type:desc.type,sdp:desc.sdp});}
 function disconnect(){cameraEpoch++;stopPreview();captureButtons(false);resetShort();job++;busy=false;ready=false;stream?.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null;channel?.close();pc?.close();channel=null;pc=null;parts=null;role='';pairId='';output.value='';input.value='';$('source').hidden=true;$('viewer').hidden=true;$('pairControls').hidden=false;publish('disconnect');tell('Not linked');}
 function setRole(r){role=r;captureButtons(false);if(r==='capture')captureLink('NOT CONNECTED · waiting for viewer');$('source').hidden=r!=='capture';$('viewer').hidden=r!=='viewer';}
-function attach(dc){channel=dc;dc.onopen=()=>{tell('Connected directly · '+(role==='viewer'?'AR viewer':'capture phone'));$('pairControls').hidden=true;if(role==='capture'){captureButtons(true);captureLink('CONNECTED · camera off');}publish('connected',role);};dc.onclose=()=>{if(channel!==dc)return;tell('Connection closed. Start a new pairing.');cap('Disconnected');cameraEpoch++;stopPreview();captureButtons(false);captureLink('DISCONNECTED');$('pairControls').hidden=false;job++;busy=false;ready=false;stream?.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null;publish('disconnect');};dc.onerror=()=>tell('Connection error. Try the same Wi-Fi or hotspot.');dc.onmessage=e=>{if(typeof e.data!=='string'||e.data.length>15000)return;let o;try{o=JSON.parse(e.data)}catch{return;}if(role==='capture'){
+function attach(dc){channel=dc;dc.onopen=()=>{tell('Connected directly · '+(role==='viewer'?'AR viewer':'capture phone'));$('pairControls').hidden=true;if(role==='capture'){captureButtons(true);captureLink('CONNECTED · camera off');}publish('connected',role);};dc.onclose=()=>{if(channel!==dc)return;tell('Connection closed. Start a new pairing.');cap('Disconnected');resetShort();cameraEpoch++;stopPreview();captureButtons(false);captureLink('DISCONNECTED');$('pairControls').hidden=false;job++;busy=false;ready=false;stream?.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null;publish('disconnect');};dc.onerror=()=>tell('Connection error. Try the same Wi-Fi or hotspot.');dc.onmessage=e=>{if(typeof e.data!=='string'||e.data.length>15000)return;let o;try{o=JSON.parse(e.data)}catch{return;}if(role==='capture'){
  if(o.k==='ack'&&ready){lastAck=Date.now();ackCount++;captureLink('CONNECTED · viewer received '+ackCount+' frames');return;}if(o.k==='record'&&ready&&!busy)record(Number(o.seconds),false);if(o.k==='live'&&ready&&!busy)record(20,true);if(o.k==='stop')stop();if(o.k==='clear')stop();return;
  }if(role!=='viewer')return;
  if(o.k==='ready'){serial=serial.then(()=>{if(channel===dc&&dc.readyState==='open')publish('ready');});return;}if(o.k==='camera-off'){serial=serial.then(()=>{if(channel===dc&&dc.readyState==='open')publish('camera-off');});return;}if(o.k==='status'){publish('status',String(o.text).slice(0,200));return;}if(o.k==='start'){parts=null;serial=serial.then(()=>{if(channel!==dc||dc.readyState!=='open')return;received=0;publish('start',{live:!!o.live});});return;}
@@ -27,63 +27,88 @@ async function offer(){disconnect();setRole('viewer');pairId=crypto.randomUUID()
 async function answer(o){disconnect();setRole('capture');pairId=o.id;tell('Preparing response…');const p=fresh();await p.setRemoteDescription({type:'offer',sdp:o.sdp});await p.setLocalDescription(await p.createAnswer());await waitICE(p);output.value=link(p.localDescription);tell('Share this response back to the viewer phone. Keep this page open.');}
 async function apply(){const o=parse(input.value);if(o.type==='offer')await answer(o);else {if(role!=='viewer'||!pc||pairId!==o.id)throw Error('Paste the response into the original viewer page without reloading it.');await pc.setRemoteDescription({type:'answer',sdp:o.sdp});tell('Connecting…');}}
 
-// Short codes use PeerServer for signaling and STUN only for direct route discovery.
-// Never include a TURN server; all image data is encrypted peer-to-peer.
-const DIRECT_ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}],iceTransportPolicy:'all',sdpSemantics:'unified-plan'};
-const diag=s=>$('pairDiagnostic').textContent=s;
-function pairStage(s){tell(s);if(role==='capture')captureLink(s);if(role==='viewer')$('viewerLink').textContent=s;}
-function pairingButtons(disabled){$('makeCode').disabled=disabled;$('joinCode').disabled=disabled;}
-function clearDiagnostic(){diag('');pairingButtons(false);}
-function reportRoute(conn,epoch){const rtc=conn.peerConnection;if(!rtc?.getStats)return;rtc.getStats().then(stats=>{if(epoch!==shortEpoch||channel?.readyState!=='open')return;let pair;for(const x of stats.values()){if(x.type==='transport'&&x.selectedCandidatePairId)pair=stats.get(x.selectedCandidatePairId);if(!pair&&x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded')pair=x;}if(pair){const l=stats.get(pair.localCandidateId),r=stats.get(pair.remoteCandidateId);if(l?.candidateType==='relay'||r?.candidateType==='relay'){disconnect();pairStage('Connection refused: indirect relay detected.');return;}diag('Direct path established · '+(l?.candidateType||'unknown')+' / '+(r?.candidateType||'unknown')+' · no media relay');}else diag('Encrypted direct data channel open · no relay configured');}).catch(()=>diag('Encrypted direct data channel open · no relay configured'));}
+// Same native WebRTC + MQTT-over-WebSocket signaling pattern as the
+// Architect's working Colour Vision and Bellbrook Darts camera apps.
+// Signaling only: no camera frames, no TURN and no media relay.
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const DIRECT_ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'}],iceTransportPolicy:'all'};
 const codeAlphabet='ACDEFGHJKMNPQRTUVWXY34679';
 const cleanCode=s=>String(s).toUpperCase().replace(/[\s-]/g,'');
 function generateCode(){let out='';const n=codeAlphabet.length,limit=256-256%n;while(out.length<6){const x=crypto.getRandomValues(new Uint8Array(1))[0];if(x<limit)out+=codeAlphabet[x%n];}return /[A-Z]/.test(out)&&/[0-9]/.test(out)?out:generateCode();}
 const validCode=c=>c.length===6&&[...c].every(x=>codeAlphabet.includes(x));
-async function digest(s){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
-let shortPeer=null,shortPending=null,shortExpiry=null,shortConnectionTimer=null,shortEpoch=0;
-function resetShort(){shortEpoch++;clearDiagnostic();clearTimeout(shortConnectionTimer);shortConnectionTimer=null;clearTimeout(shortExpiry);shortExpiry=null;const b=shortPeer;shortPeer=null;shortPending=null;b?.destroy();if($('shortCodeBox'))$('shortCodeBox').hidden=true;if($('shortCode'))$('shortCode').textContent='';if($('shortCodeInput'))$('shortCodeInput').value='';}
-function shortError(message,epoch,detail=''){if(epoch!==shortEpoch)return;resetShort();captureButtons(false);publish('disconnect');pairStage(message);diag(detail);$('pairControls').hidden=false;}
-function broker(id){if(typeof window.Peer!=='function')throw Error('Code pairing unavailable; try offline link pairing.');return new window.Peer(id,{host:'0.peerjs.com',port:443,secure:true,path:'/',config:DIRECT_ICE,debug:0});}
-function proveConnection(conn,code,self,epoch){
- if(!conn){shortError('Pairing could not start. Create a fresh code.',epoch);return;}
- if(shortPending||epoch!==shortEpoch){conn.close();return;}
- shortPending=conn;let verified=false,opened=false,proofSent=false,proofValid=false,ad=null,settled=false;
- const other=self==='viewer'?'capture':'viewer',rtc=conn.peerConnection,candidates={host:0,srflx:0,prflx:0,relay:0};
- const status=()=>{const state=rtc?.iceConnectionState||'starting',gathering=rtc?.iceGatheringState||'starting';return 'Network: '+state+' · '+gathering+' · local '+candidates.host+', internet-discovered '+candidates.srflx;};
- const update=()=>{if(epoch!==shortEpoch||settled||verified)return;diag(status());if(rtc?.remoteDescription&&!opened)pairStage((self==='viewer'?'Capture phone found':'Viewer found')+' · establishing direct link…');};
- rtc?.addEventListener?.('icecandidate',e=>{const type=e.candidate?.type||e.candidate?.candidate?.match(/ typ (\w+)/)?.[1];if(type in candidates)candidates[type]++;update();});
- for(const event of ['signalingstatechange','icegatheringstatechange','iceconnectionstatechange','connectionstatechange'])rtc?.addEventListener?.(event,update);
- update();
- const timer=shortConnectionTimer=setTimeout(()=>fail(opened?'Code verification timed out. Create a fresh code on both phones.':'No direct network path established. Reconnect both phones to the same Wi-Fi or hotspot and create a fresh code.'),45000);
- function fail(message){if(settled||verified||epoch!==shortEpoch)return;settled=true;clearTimeout(timer);const detail=status();shortError(message,epoch,detail);conn.close();}
- function openedProof(){if(!opened||!proofSent||!proofValid||verified||settled||epoch!==shortEpoch)return;verified=true;settled=true;clearTimeout(timer);clearTimeout(shortExpiry);shortExpiry=null;
-   ad={get readyState(){return conn.open?'open':'closed';},get bufferedAmount(){return (conn.dataChannel?.bufferedAmount||0)+((conn.bufferSize||0)*12000);},send:s=>conn.send(s),close:()=>conn.close()};
-   attach(ad);ad.onopen();reportRoute(conn,epoch);shortPeer?.disconnect();
+const utf8=s=>new TextEncoder().encode(s);
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const un64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+async function digest(s){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',utf8(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+let shortEpoch=0,shortSession=null;
+const diag=s=>$('pairDiagnostic').textContent=s;
+function pairStage(s){tell(s);if(role==='capture')captureLink(s);if(role==='viewer')$('viewerLink').textContent=s;}
+function pairingButtons(disabled){$('makeCode').disabled=disabled;$('joinCode').disabled=disabled;}
+function current(s){return shortSession===s&&shortEpoch===s.epoch;}
+function closeSignals(s){if(!s)return;clearTimeout(s.expiry);clearTimeout(s.serviceTimer);clearInterval(s.heartbeat);s.clients.forEach(c=>{try{c.end(true)}catch{}});s.clients=[];s.subscribed.clear();}
+function resetShort(){const old=shortSession;shortEpoch++;shortSession=null;closeSignals(old);pairingButtons(false);diag('');if($('shortCodeBox'))$('shortCodeBox').hidden=true;if($('shortCode'))$('shortCode').textContent='';if($('shortCodeInput'))$('shortCodeInput').value='';}
+function shortError(s,message){if(!current(s)||s.verified)return;const detail=s.diagnostic||'';const priorRole=role;resetShort();const old=pc;pc=null;old?.close();captureButtons(false);publish('disconnect');role=priorRole;pairStage(message);diag(detail);$('pairControls').hidden=false;}
+function reportRoute(s,rtc){if(!rtc?.getStats)return;rtc.getStats().then(stats=>{if(!current(s)||channel?.readyState!=='open')return;let pair;for(const x of stats.values()){if(x.type==='transport'&&x.selectedCandidatePairId)pair=stats.get(x.selectedCandidatePairId);if(!pair&&x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded')pair=x;}if(pair){const l=stats.get(pair.localCandidateId),r=stats.get(pair.remoteCandidateId);if(l?.candidateType==='relay'||r?.candidateType==='relay'){disconnect();tell('Connection refused: indirect relay detected.');return;}diag('Verified direct route · '+(l?.candidateType||'unknown')+' / '+(r?.candidateType||'unknown')+' · no media relay');}else diag('Encrypted direct data channel · no relay configured');}).catch(()=>{});}
+async function publishSignal(s,fields){if(!current(s)||s.verified)return;try{const iv=crypto.getRandomValues(new Uint8Array(12));const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},s.key,utf8(JSON.stringify({v:1,from:s.deviceId,ts:Date.now(),...fields})));if(!current(s)||s.verified)return;const payload=JSON.stringify({v:1,iv:b64(iv),data:b64(data)});for(const c of s.subscribed){if(c.connected)c.publish(s.topic,payload,{qos:1,retain:false});}}catch(e){if(current(s))diag('Signaling message could not be sent.');}}
+async function readSignal(s,raw){if(!current(s)||s.verified||raw.length>100000)return;let m;try{const env=JSON.parse(raw);if(env.v!==1||typeof env.iv!=='string'||typeof env.data!=='string')return;const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(env.iv)},s.key,un64(env.data));m=JSON.parse(new TextDecoder().decode(clear));}catch{return;}if(!current(s)||s.verified||m.v!==1||typeof m.from!=='string'||m.from===s.deviceId||!Number.isFinite(m.ts)||Math.abs(Date.now()-m.ts)>180000||m.to&&m.to!==s.deviceId)return;
+ if(s.role==='viewer'&&m.type==='capture-here'){
+   if(s.remote&&s.remote!==m.from)return;
+   if(!s.remote){s.remote=m.from;pairStage('Capture phone found · preparing direct route…');prepareOffer(s);return;}
+   if(s.offer&&!s.answerReceived)publishSignal(s,{type:'offer',to:s.remote,sdp:s.offer});return;
  }
- async function onOpen(){if(opened||settled||epoch!==shortEpoch)return;opened=true;pairStage('Direct network path open · verifying both phones…');try{const proof=await digest('hybrid-smear-v14-proof:'+self+':'+code);if(epoch!==shortEpoch||!conn.open)return;conn.send(JSON.stringify({k:'code-proof',proof}));proofSent=true;openedProof();}catch(e){fail('Could not verify code.');}}
- conn.on('open',onOpen);
- conn.on('data',async data=>{if(epoch!==shortEpoch)return;if(verified){ad?.onmessage({data});return;}try{if(typeof data!=='string'||data.length>256)throw Error();const m=JSON.parse(data);const expected=await digest('hybrid-smear-v14-proof:'+other+':'+code);if(m.k!=='code-proof'||m.proof!==expected)throw Error();proofValid=true;openedProof();}catch{fail('Incorrect or unexpected pairing request.');}});
- conn.on('close',()=>{clearTimeout(timer);if(epoch!==shortEpoch)return;if(verified){ad?.onclose();shortPending=null;pairingButtons(false);}else fail('Direct connection closed before pairing. Create a fresh code.');});
- conn.on('error',()=>{if(verified){ad?.onerror();}else fail('Direct connection failed. Create a fresh code.');});
- if(conn.open)onOpen();
+ if(s.role==='capture'&&m.type==='offer'&&m.to===s.deviceId){
+   if(s.remote&&s.remote!==m.from)return;
+   if(typeof m.sdp!=='string'||m.sdp.length>30000)return;
+   if(s.remote){if(s.answer)publishSignal(s,{type:'answer',to:s.remote,sdp:s.answer});return;}
+   s.remote=m.from;pairStage('Viewer found · preparing direct route…');prepareAnswer(s,m.sdp);return;
+ }
+ if(s.role==='viewer'&&m.type==='answer'&&m.to===s.deviceId&&m.from===s.remote&&!s.answerReceived&&typeof m.sdp==='string'&&m.sdp.length<=30000){
+   s.answerReceived=true;pairStage('Both phones found · establishing direct link…');
+   try{await pc.setRemoteDescription({type:'answer',sdp:m.sdp});}catch(e){shortError(s,'Could not accept viewer response: '+e.message);}return;
+ }
 }
-async function makeCode(){
- disconnect();setRole('viewer');pairingButtons(true);pairStage('Preparing viewer code…');const epoch=shortEpoch,code=generateCode(),id='hybrid-v14-'+(await digest('hybrid-smear-v14-id:'+code)).slice(0,40);
- if(epoch!==shortEpoch)return;pairingButtons(true);pairStage('Opening code service…');let b;
- try{b=shortPeer=broker(id);}catch(e){shortError(e.message,epoch);return;}
- shortExpiry=setTimeout(()=>shortError('Code expired. Create a new viewer code.',epoch),120000);
- b.on('open',()=>{if(epoch!==shortEpoch)return;$('shortCodeBox').hidden=false;$('shortCode').textContent=code;pairStage('Code active · enter '+code+' on the capture phone.');diag('Code service connected · waiting for capture request');});
- b.on('connection',conn=>{if(epoch!==shortEpoch||conn.label!=='hybrid-smear-v14'){conn.close();return;}pairStage('Capture phone found · negotiating direct link…');proveConnection(conn,code,'viewer',epoch);});
- b.on('error',e=>{if(epoch!==shortEpoch)return;if(channel?.readyState==='open')return;shortError(e.type==='unavailable-id'?'Code already in use. Create a new code.':'Code service unavailable. Try again or use offline links.',epoch);});
+function announce(s){if(!current(s)||s.verified)return;if(s.role==='capture'){publishSignal(s,{type:'capture-here'});if(s.answer&&s.remote)publishSignal(s,{type:'answer',to:s.remote,sdp:s.answer});}else if(s.offer&&s.remote&&!s.answerReceived)publishSignal(s,{type:'offer',to:s.remote,sdp:s.offer});}
+function beginSignaling(s){
+ if(!window.mqtt?.connect){shortError(s,'Pairing library unavailable. Reload both phones.');return;}
+ let active=false;
+ for(const url of BROKERS){
+  try{const c=window.mqtt.connect(url,{connectTimeout:9000,reconnectPeriod:3000,clean:true});s.clients.push(c);
+   c.on('connect',()=>{if(!current(s)||s.verified)return;c.subscribe(s.topic,{qos:1},err=>{if(err||!current(s)||s.verified)return;s.subscribed.add(c);if(!active){active=true;clearTimeout(s.serviceTimer);if(s.role==='viewer'){$('shortCodeBox').hidden=false;$('shortCode').textContent=s.code;pairStage('Code active · enter '+s.code+' on the capture phone.');}else pairStage('Connected to code service · looking for viewer '+s.code+'…');s.heartbeat=setInterval(()=>announce(s),2000);}diag('Code services available: '+s.subscribed.size+' of '+BROKERS.length);announce(s);});});
+   c.on('message',(topic,data)=>{if(topic===s.topic)readSignal(s,data.toString());});
+   c.on('close',()=>s.subscribed.delete(c));
+   c.on('error',()=>{});
+  }catch{}
+ }
+ s.serviceTimer=setTimeout(()=>{if(!active)shortError(s,'Could not reach the code service. Check internet access.');},13000);
 }
-async function joinCode(){
- const code=cleanCode($('shortCodeInput').value);if(!validCode(code))throw Error('Enter the six-character viewer code. Spaces and hyphens are optional.');
- disconnect();setRole('capture');pairingButtons(true);pairStage('Preparing to join viewer code '+code+'…');const epoch=shortEpoch,id='hybrid-v14-'+(await digest('hybrid-smear-v14-id:'+code)).slice(0,40);if(epoch!==shortEpoch)return;pairingButtons(true);pairStage('Joining viewer code '+code+'…');
- let b;try{b=shortPeer=broker(undefined);}catch(e){shortError(e.message,epoch);return;}
- shortExpiry=setTimeout(()=>shortError('Pairing timed out. Create a new viewer code and join again.',epoch),65000);
- b.on('open',()=>{if(epoch!==shortEpoch)return;pairStage('Code service connected · looking for viewer '+code+'…');const conn=b.connect(id,{label:'hybrid-smear-v14',serialization:'raw',reliable:true});proveConnection(conn,code,'capture',epoch);});
- b.on('error',e=>{if(epoch!==shortEpoch||channel?.readyState==='open')return;shortError(e.type==='peer-unavailable'?'Viewer code not found. Check the code and keep the viewer open.':'Code service unavailable. Try again or use offline links.',epoch);});
+function gather(rtc){if(rtc.iceGatheringState==='complete')return Promise.resolve();return new Promise(resolve=>{let done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);rtc.removeEventListener('icegatheringstatechange',check);resolve();};const check=()=>{if(rtc.iceGatheringState==='complete')finish();};const timer=setTimeout(finish,6500);rtc.addEventListener('icegatheringstatechange',check);});}
+function shortRtc(s){
+ const rtc=pc=new RTCPeerConnection(DIRECT_ICE),types={host:0,srflx:0,prflx:0,relay:0};
+ const update=()=>{if(!current(s)||s.verified)return;s.diagnostic='Network: '+(rtc.iceConnectionState||'new')+' · local '+types.host+', internet-discovered '+types.srflx;diag(s.diagnostic);if(rtc.remoteDescription)pairStage('Both phones found · direct connection '+(rtc.iceConnectionState||'starting')+'…');};
+ rtc.addEventListener?.('icecandidate',ev=>{const type=ev.candidate?.type||ev.candidate?.candidate?.match(/ typ (\w+)/)?.[1];if(type in types)types[type]++;update();});
+ for(const event of ['icegatheringstatechange','iceconnectionstatechange','connectionstatechange'])rtc.addEventListener?.(event,update);
+ rtc.addEventListener?.('connectionstatechange',()=>{if(!current(s))return;if(rtc.connectionState==='failed'){if(s.verified){channel?.close();tell('Direct connection lost. Start a new pairing.');}else shortError(s,'Both phones found, but no direct network route.');}});
+ return rtc;
 }
+async function prepareOffer(s){try{const rtc=shortRtc(s);authenticate(s,rtc.createDataChannel('hybrid-smear',{ordered:true}),rtc);await rtc.setLocalDescription(await rtc.createOffer());await gather(rtc);if(!current(s)||s.verified)return;s.offer=rtc.localDescription.sdp;publishSignal(s,{type:'offer',to:s.remote,sdp:s.offer});pairStage('Capture phone found · sending direct invitation…');}catch(e){shortError(s,'Direct invitation failed: '+e.message);}}
+async function prepareAnswer(s,offer){try{const rtc=shortRtc(s);rtc.ondatachannel=e=>{if(current(s))authenticate(s,e.channel,rtc);};await rtc.setRemoteDescription({type:'offer',sdp:offer});await rtc.setLocalDescription(await rtc.createAnswer());await gather(rtc);if(!current(s)||s.verified)return;s.answer=rtc.localDescription.sdp;publishSignal(s,{type:'answer',to:s.remote,sdp:s.answer});pairStage('Viewer found · sending direct response…');}catch(e){shortError(s,'Direct response failed: '+e.message);}}
+function authenticate(s,dc,rtc){
+ let opened=false,proofSent=false,proofValid=false;
+ const other=s.role==='viewer'?'capture':'viewer';
+ const proof=(r,from,to)=>digest('hybrid-mqtt-v15-proof:'+r+':'+from+':'+to+':'+s.code);
+ const complete=()=>{if(!opened||!proofSent||!proofValid||s.verified||!current(s))return;s.verified=true;attach(dc);dc.onopen();reportRoute(s,rtc);closeSignals(s);};
+ async function open(){if(opened||!current(s)||s.verified)return;opened=true;pairStage('Direct route open · confirming both phones…');try{const value=await proof(s.role,s.deviceId,s.remote);if(!current(s)||dc.readyState!=='open')return;dc.send(JSON.stringify({k:'code-proof',proof:value}));proofSent=true;complete();}catch{shortError(s,'Pairing verification failed.');}}
+ dc.onopen=open;dc.onmessage=async e=>{if(!current(s)||s.verified)return;try{if(typeof e.data!=='string'||e.data.length>256)throw Error();const m=JSON.parse(e.data);if(m.k!=='code-proof'||m.proof!==await proof(other,s.remote,s.deviceId))throw Error();proofValid=true;complete();}catch{shortError(s,'Incorrect pairing confirmation.');}};
+ dc.onclose=()=>shortError(s,'Direct link closed before confirmation. Create a fresh code.');dc.onerror=()=>shortError(s,'Direct connection failed. Create a fresh code.');if(dc.readyState==='open')open();
+}
+async function startShort(r,code){
+ disconnect();setRole(r);pairingButtons(true);pairStage(r==='viewer'?'Preparing viewer code…':'Joining viewer code '+code+'…');
+ const s={epoch:shortEpoch,role:r,code,deviceId:crypto.randomUUID(),clients:[],subscribed:new Set(),remote:null,verified:false,diagnostic:''};shortSession=s;
+ try{s.topic='mayhem-hybrid-v15/'+(await digest('hybrid-mqtt-v15-topic:'+code)).slice(0,40)+'/signal';s.key=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',utf8('hybrid-mqtt-v15-key:'+code)),'AES-GCM',false,['encrypt','decrypt']);if(!current(s))return;
+ s.expiry=setTimeout(()=>shortError(s,s.remote?'Both phones found, but direct pairing timed out.':'No other phone found. Create a new code and join again.'),r==='viewer'?120000:65000);beginSignaling(s);}catch(e){shortError(s,'Could not prepare code pairing: '+e.message);}
+}
+const makeCode=()=>startShort('viewer',generateCode());
+async function joinCode(){const code=cleanCode($('shortCodeInput').value);if(!validCode(code))throw Error('Enter the six-character viewer code. Spaces and hyphens are optional.');await startShort('capture',code);}
 function action(fn){return async()=>{try{await fn()}catch(e){tell(e.message||String(e));}};}
 $('makeCode').onclick=action(makeCode);$('joinCode').onclick=action(joinCode);$('copyCode').onclick=action(async()=>{await navigator.clipboard.writeText($('shortCode').textContent);tell('Code copied. Enter it on the capture phone.');});$('shortCodeInput').oninput=e=>{e.target.value=e.target.value.toUpperCase();};$('makeOffer').onclick=action(offer);$('applyLink').onclick=action(apply);$('disconnect').onclick=disconnect;$('copyLink').onclick=action(async()=>{if(!output.value)throw Error('Create a link first');await navigator.clipboard.writeText(output.value);tell('Copied. Paste it on the other phone.');});$('shareLink').onclick=action(async()=>{if(!output.value)throw Error('Create a link first');if(navigator.share)await navigator.share({text:output.value});else{await navigator.clipboard.writeText(output.value);tell('Copied. Paste it on the other phone.');}});
 function sendFrame(v,c,ctx,kind){if(!v.videoWidth||!v.videoHeight)return false;const scale=Math.min(1,360/Math.max(v.videoWidth,v.videoHeight));const w=Math.max(1,Math.round(v.videoWidth*scale)),h=Math.max(1,Math.round(v.videoHeight*scale));if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;ctx.drawImage(v,0,0,c.width,c.height);let data=c.toDataURL('image/jpeg',.72);if(data.length>180000)data=c.toDataURL('image/jpeg',.45);if(!data.startsWith('data:image/jpeg;base64,')||data.length>180000)throw Error('Camera frame unavailable or too large');const chunks=data.match(/.{1,12000}/g);send({k:'begin',kind,n:chunks.length});for(const data of chunks)send({k:'chunk',data});return true;}
